@@ -3,6 +3,8 @@ import { formatHMS, colorFor, remainingOf } from "./format.js";
 const COLORS = { green: "#2e7d32", yellow: "#f9a825", red: "#c62828" };
 const QUICK = [10, 15, 30];
 const LS_KEY = "htw-geom";
+// base64 кастомного звука вшивается при сборке (esbuild define). Пусто → синтез-beep.
+const SOUND_B64 = typeof __HTW_SOUND__ === "string" ? __HTW_SOUND__ : "";
 const HELP = [
   "Таймеры-напоминания «вернуться в тикет».",
   "",
@@ -28,6 +30,7 @@ export function mountWidget(root, api, cfg) {
   const fired = new Set();   // id, по которым уже было оповещение
   const opened = new Set();  // id, по которым уже было авто-открытие
   let audioCtx = null;
+  let soundBuf = null;       // декодированный кастомный звук (кэш)
   let badgeHost; // кэш узла иконки плагина для бейджа (undefined = ещё не искали)
 
   const floating = root.classList.contains("htw-floating");
@@ -249,13 +252,27 @@ export function mountWidget(root, api, cfg) {
 
   function beep() {
     try {
-      audioCtx = audioCtx || new (pwin.AudioContext || pwin.webkitAudioContext)();
-      const o = audioCtx.createOscillator();
-      const g = audioCtx.createGain();
-      o.connect(g); g.connect(audioCtx.destination);
-      o.frequency.value = 880; g.gain.value = 0.1;
-      o.start(); o.stop(audioCtx.currentTime + 0.25);
+      const ctx = audioCtx = audioCtx || new (pwin.AudioContext || pwin.webkitAudioContext)();
+      if (SOUND_B64) {
+        if (soundBuf) return playBuf(ctx, soundBuf);
+        ctx.decodeAudioData(b64ToBytes(SOUND_B64).buffer,
+          (buf) => { soundBuf = buf; playBuf(ctx, buf); },
+          () => osc(ctx));
+        return;
+      }
+      osc(ctx);
     } catch (_) { /* audio not allowed yet */ }
+  }
+  function playBuf(ctx, buf) {
+    const s = ctx.createBufferSource();
+    s.buffer = buf; s.connect(ctx.destination); s.start();
+  }
+  function osc(ctx) {
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.connect(g); g.connect(ctx.destination);
+    o.frequency.value = 880; g.gain.value = 0.1;
+    o.start(); o.stop(ctx.currentTime + 0.25);
   }
 
   function flash(id) {
@@ -303,6 +320,13 @@ export function mountWidget(root, api, cfg) {
 function ticketIdOf(url) {
   const m = /\/ticket\/(\d+)/.exec(url || "");
   return m ? m[1] : "";
+}
+
+function b64ToBytes(b64) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
 }
 
 function isDone(statusText, cfg) {
