@@ -17,8 +17,8 @@ export function mountWidget(root, api, cfg) {
 
   root.innerHTML = `
     <div class="htw-head">
-      <span class="htw-title">⏱ Таймеры</span>
-      <span class="htw-min" title="свернуть">_</span>
+      <span class="htw-title">⏱ Таймеры <span class="htw-summary"></span></span>
+      <span class="htw-min" title="свернуть/развернуть">_</span>
     </div>
     <div class="htw-body">
       <div class="htw-ticket"></div>
@@ -36,6 +36,7 @@ export function mountWidget(root, api, cfg) {
   const listEl = $(".htw-list");
   const minIn = $(".htw-min-in");
   const ticketEl = $(".htw-ticket");
+  const summaryEl = $(".htw-summary");
 
   function readTicket() {
     const url = pwin.location.href;
@@ -115,6 +116,12 @@ export function mountWidget(root, api, cfg) {
     const paused = rows.filter((x) => x.t.state === "paused").sort((a, b) => a.rem - b.rem);
     const html = group("Просрочено", overdue) + group("Идёт", running) + group("На паузе", paused);
     listEl.innerHTML = html || `<div class="htw-empty">Откройте тикет → 10/15/30 мин</div>`;
+    // сводка в шапке — видна и когда виджет свёрнут
+    const s = [];
+    if (overdue.length) s.push(`<span style="color:${COLORS.red}">●${overdue.length}</span>`);
+    if (running.length) s.push(`<span style="color:${COLORS.green}">●${running.length}</span>`);
+    if (paused.length) s.push(`<span style="color:${COLORS.yellow}">⏸${paused.length}</span>`);
+    summaryEl.innerHTML = s.join(" ");
     updateBadge(overdue.length);
   }
 
@@ -156,9 +163,6 @@ export function mountWidget(root, api, cfg) {
   function notify(t) {
     beep();
     flash(t.id);
-    if (cfg.notify && "Notification" in pwin && pwin.Notification.permission === "granted") {
-      new pwin.Notification("Таймер истёк", { body: t.ticket_label });
-    }
   }
 
   function beep() {
@@ -206,10 +210,6 @@ export function mountWidget(root, api, cfg) {
     } else if (b) {
       b.style.display = "none";
     }
-  }
-
-  if (cfg.notify && "Notification" in pwin && pwin.Notification.permission === "default") {
-    pwin.Notification.requestPermission();
   }
 
   refresh();

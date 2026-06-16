@@ -8,6 +8,7 @@ const STYLE = `
 .htw-root.htw-docked{position:static;width:auto;margin:8px 0;overflow:visible}
 .htw-head{background:#23869b;color:#fff;padding:6px 10px;border-radius:8px 8px 0 0;display:flex;justify-content:space-between;align-items:center;user-select:none}
 .htw-head .htw-title{font-weight:bold}
+.htw-summary{font-weight:normal;font-size:12px}
 .htw-head .htw-min{font-size:16px;cursor:pointer;line-height:1;padding:0 4px}
 .htw-root.htw-collapsed{height:auto!important;min-height:0;resize:none}
 .htw-root.htw-collapsed .htw-body{display:none}
