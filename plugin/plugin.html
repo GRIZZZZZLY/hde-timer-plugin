@@ -68,6 +68,10 @@ HDE.on("ready", function () {
       operatorId = uid == null ? "" : String(uid).split(".")[0]; // 98.0 -> "98"
     } catch (e) { console.warn("[hde-timer] menuAppInitialState:", e); }
     if (!operatorId) { console.warn("[hde-timer] operatorId not found"); return; }
+    // Allowlist: если задана клиентская переменная ALLOWED_OPS (id через запятую),
+    // виджет монтируется только для перечисленных операторов. Иначе — для всех.
+    var allowed = String(HDE.vars.ALLOWED_OPS || "").split(",").map(function (s) { return s.trim(); }).filter(Boolean);
+    if (allowed.length && allowed.indexOf(operatorId) === -1) return;
     window.__HDE_TIMER_BOOT__({
       operatorId: operatorId,
       apiBase: HDE.vars.API_BASE,
