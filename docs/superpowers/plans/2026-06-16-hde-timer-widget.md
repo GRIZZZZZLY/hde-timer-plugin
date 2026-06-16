@@ -119,11 +119,10 @@ git commit -m "docs: HDE plugin spike results (approach A verification)"
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "start": "node src/server.js",
-    "test": "node --test"
+    "start": "node --experimental-sqlite src/server.js",
+    "test": "node --experimental-sqlite --test"
   },
   "dependencies": {
-    "better-sqlite3": "^11.0.0",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
     "express": "^4.19.2"
@@ -133,6 +132,8 @@ git commit -m "docs: HDE plugin spike results (approach A verification)"
   }
 }
 ```
+
+> **Хранилище:** используем встроенный `node:sqlite` (Node 22.5+/24), а не `better-sqlite3` — ноль нативной сборки. Требует флаг `--experimental-sqlite` (зашит в npm-скрипты; при прямом вызове `node` добавлять вручную).
 
 - [ ] **Step 2: Создать `backend/.env.example`**
 
@@ -175,11 +176,11 @@ git commit -m "chore(backend): scaffold node express + sqlite project"
 - [ ] **Step 1: Создать `backend/src/db.js`**
 
 ```js
-import Database from "better-sqlite3";
+import { DatabaseSync } from "node:sqlite";
 
 export function openDb(path) {
-  const db = new Database(path);
-  db.pragma("journal_mode = WAL");
+  const db = new DatabaseSync(path);
+  if (path !== ":memory:") db.exec("PRAGMA journal_mode = WAL;");
   db.exec(`
     CREATE TABLE IF NOT EXISTS timers (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -200,8 +201,8 @@ export function openDb(path) {
 
 - [ ] **Step 2: Проверить, что модуль грузится и создаёт схему в памяти**
 
-Run: `cd backend && node -e "import('./src/db.js').then(m=>{const db=m.openDb(':memory:');console.log(db.prepare('SELECT name FROM sqlite_master WHERE type=\"table\"').all());})"`
-Expected: вывод `[ { name: 'timers' } ]`
+Run: `cd backend && node --experimental-sqlite -e "import('./src/db.js').then(m=>{const db=m.openDb(':memory:');console.log(db.prepare(\"SELECT name FROM sqlite_master WHERE type='table'\").all());})"`
+Expected: вывод `[ { name: 'timers' } ]` (плюс возможен warning об экспериментальности node:sqlite — это нормально)
 
 - [ ] **Step 3: Commit**
 
@@ -256,7 +257,7 @@ test("listTimers returns only the operator's timers, ordered by created_ts", () 
 
 - [ ] **Step 2: Запустить тест — убедиться, что падает**
 
-Run: `cd backend && node --test test/timers.test.js`
+Run: `cd backend && node --experimental-sqlite --test test/timers.test.js`
 Expected: FAIL — `Cannot find module ../src/timers.js`
 
 - [ ] **Step 3: Минимальная реализация `backend/src/timers.js`**
@@ -285,7 +286,7 @@ export function createTimer(db, { operatorId, ticketUrl, ticketLabel, durationSe
 
 - [ ] **Step 4: Запустить тест — убедиться, что проходит**
 
-Run: `cd backend && node --test test/timers.test.js`
+Run: `cd backend && node --experimental-sqlite --test test/timers.test.js`
 Expected: PASS (2 tests)
 
 - [ ] **Step 5: Commit**
@@ -363,7 +364,7 @@ test("mutators return null for missing id", () => {
 
 - [ ] **Step 2: Запустить — убедиться, что падает**
 
-Run: `cd backend && node --test test/timers.test.js`
+Run: `cd backend && node --experimental-sqlite --test test/timers.test.js`
 Expected: FAIL — `pauseTimer is not a function` (или import error)
 
 - [ ] **Step 3: Дописать в `backend/src/timers.js`**
@@ -404,7 +405,7 @@ export function deleteTimer(db, id) {
 
 - [ ] **Step 4: Запустить — убедиться, что проходит**
 
-Run: `cd backend && node --test test/timers.test.js`
+Run: `cd backend && node --experimental-sqlite --test test/timers.test.js`
 Expected: PASS (8 tests)
 
 - [ ] **Step 5: Commit**
@@ -484,7 +485,7 @@ test("POST then GET isolates by operator", async () => {
 
 - [ ] **Step 2: Запустить — убедиться, что падает**
 
-Run: `cd backend && node --test test/api.test.js`
+Run: `cd backend && node --experimental-sqlite --test test/api.test.js`
 Expected: FAIL — `Cannot find module ../src/app.js`
 
 - [ ] **Step 3: Создать `backend/src/app.js`**
@@ -550,7 +551,7 @@ export function createApp({ db, secret, hdeOrigin, publicDir, now = () => Math.f
 
 - [ ] **Step 4: Запустить — убедиться, что проходит**
 
-Run: `cd backend && node --test test/api.test.js`
+Run: `cd backend && node --experimental-sqlite --test test/api.test.js`
 Expected: PASS (5 tests)
 
 - [ ] **Step 5: Commit**
@@ -614,7 +615,7 @@ test("DELETE removes timer and is idempotent", async () => {
 
 - [ ] **Step 2: Запустить — убедиться, что падает (тесты новые, код уже есть из Task 5 — должны пройти; если красные, чинить)**
 
-Run: `cd backend && node --test test/api.test.js`
+Run: `cd backend && node --experimental-sqlite --test test/api.test.js`
 Expected: PASS (8 tests). Логика PATCH/DELETE реализована в Task 5; эти тесты её закрепляют.
 
 - [ ] **Step 3: Commit**
@@ -657,7 +658,7 @@ app.listen(port, () => console.log(`HDE timer backend on :${port}`));
 
 - [ ] **Step 2: Дымовой запуск**
 
-Run: `cd backend && PLUGIN_SECRET=s HDE_ORIGIN=https://hde.test PORT=3999 DB_PATH=:memory: node src/server.js &` затем `sleep 1 && curl -s -H "X-Plugin-Secret: s" "http://localhost:3999/timers?op=op1"; kill %1`
+Run: `cd backend && PLUGIN_SECRET=s HDE_ORIGIN=https://hde.test PORT=3999 DB_PATH=:memory: node --experimental-sqlite src/server.js &` затем `sleep 1 && curl -s -H "X-Plugin-Secret: s" "http://localhost:3999/timers?op=op1"; kill %1`
 Expected: `{"now":<число>,"timers":[]}`
 
 - [ ] **Step 3: Commit**
@@ -1150,7 +1151,7 @@ Expected: `built ../backend/public/widget.js`; файл `backend/public/widget.j
 
 - [ ] **Step 3: Проверить, что бэкенд отдаёт widget.js без секрета**
 
-Run: `cd backend && PLUGIN_SECRET=s HDE_ORIGIN=https://hde.test PORT=3998 DB_PATH=:memory: node src/server.js &` затем `sleep 1 && curl -s -o /dev/null -w "%{http_code}" http://localhost:3998/widget.js; kill %1`
+Run: `cd backend && PLUGIN_SECRET=s HDE_ORIGIN=https://hde.test PORT=3998 DB_PATH=:memory: node --experimental-sqlite src/server.js &` затем `sleep 1 && curl -s -o /dev/null -w "%{http_code}" http://localhost:3998/widget.js; kill %1`
 Expected: `200`
 
 - [ ] **Step 4: Commit**
