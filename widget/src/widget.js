@@ -1,44 +1,66 @@
-import { formatHMS, colorFor, remainingOf, parseHHMM } from "./format.js";
+import { formatHMS, colorFor, remainingOf } from "./format.js";
 
 const COLORS = { green: "#2e7d32", yellow: "#f9a825", red: "#c62828" };
+const QUICK = [10, 15, 30];
+const LS_KEY = "htw-geom";
 
 export function mountWidget(root, api, cfg) {
   let timers = [];
-  const fired = new Set();      // id таймеров, по которым уже было оповещение
+  const fired = new Set();
   let audioCtx = null;
 
+  applyGeom(root);
+  const ticket = currentTicket(cfg);
+
   root.innerHTML = `
-    <div class="htw-head">⏱ Таймеры <button class="htw-min" title="свернуть">_</button></div>
+    <div class="htw-head">
+      <span class="htw-title">⏱ Таймеры</span>
+      <span class="htw-min" title="свернуть">_</span>
+    </div>
     <div class="htw-body">
-      <div class="htw-new">
-        <input class="htw-url" placeholder="ссылка на тикет" />
-        <input class="htw-time" placeholder="ЧЧ:ММ" size="6" />
-        <button class="htw-add">+таймер</button>
+      <div class="htw-ticket"></div>
+      <div class="htw-quick">
+        ${QUICK.map((m) => `<button class="htw-q" data-min="${m}">${m} мин</button>`).join("")}
+        <input class="htw-min-in" type="number" min="1" placeholder="мин" />
+        <button class="htw-add" title="добавить">+</button>
       </div>
       <div class="htw-list"></div>
     </div>`;
 
-  const $ = (sel) => root.querySelector(sel);
+  const $ = (s) => root.querySelector(s);
   const listEl = $(".htw-list");
-  const urlEl = $(".htw-url");
-  const timeEl = $(".htw-time");
+  const minIn = $(".htw-min-in");
+  const ticketEl = $(".htw-ticket");
 
-  // автоподстановка URL текущего тикета, если страница — тикет
-  if (cfg.currentUrl && /\/tickets?\//i.test(cfg.currentUrl)) urlEl.value = cfg.currentUrl;
+  if (ticket) {
+    ticketEl.innerHTML = `<a class="htw-tlink" href="${escapeAttr(ticket.url)}" target="_blank" rel="noopener" title="${escapeAttr(ticket.label)}">${escapeHtml(ticket.label)}</a>`;
+  } else {
+    ticketEl.innerHTML = `<span class="htw-noticket">Откройте тикет, чтобы поставить таймер</span>`;
+  }
 
   $(".htw-min").addEventListener("click", () => root.classList.toggle("htw-collapsed"));
 
-  $(".htw-add").addEventListener("click", async () => {
-    const dur = parseHHMM(timeEl.value);
-    const url = urlEl.value.trim();
-    if (!dur || !url) { timeEl.style.borderColor = "red"; return; }
-    timeEl.style.borderColor = "";
+  enableDrag(root, $(".htw-head"));
+  observeResize(root);
+
+  async function add(minutes) {
+    if (!ticket) return;
+    const dur = Math.trunc(minutes) * 60;
+    if (!(dur > 0)) return;
     await api.create({
-      operator_id: cfg.operatorId, ticket_url: url,
-      ticket_label: labelFromUrl(url), duration_sec: dur,
+      operator_id: cfg.operatorId, ticket_url: ticket.url,
+      ticket_label: ticket.label, duration_sec: dur,
     });
-    timeEl.value = "";
     await refresh();
+  }
+
+  root.querySelectorAll(".htw-q").forEach((b) =>
+    b.addEventListener("click", () => add(Number(b.dataset.min))));
+
+  $(".htw-add").addEventListener("click", () => {
+    const m = parseInt(minIn.value, 10);
+    if (m > 0) { minIn.value = ""; minIn.style.borderColor = ""; add(m); }
+    else { minIn.style.borderColor = "red"; }
   });
 
   listEl.addEventListener("click", async (e) => {
@@ -46,7 +68,7 @@ export function mountWidget(root, api, cfg) {
     if (!card) return;
     const id = Number(card.dataset.id);
     const act = e.target.dataset.act;
-    if (act === "go") { window.open(card.dataset.url, "_blank"); return; }
+    if (!act) return;
     if (act === "pause") await api.action(id, card.dataset.state === "paused" ? "resume" : "pause");
     if (act === "reset") { fired.delete(id); await api.action(id, "reset"); }
     if (act === "del") await api.remove(id);
@@ -65,15 +87,14 @@ export function mountWidget(root, api, cfg) {
       const rem = remainingOf(t, now);
       const color = colorFor(rem);
       const blink = (color === "red" && t.state === "running") ? " htw-blink" : "";
-      return `<div class="htw-card${blink}" data-id="${t.id}" data-url="${escapeAttr(t.ticket_url)}" data-state="${t.state}" style="border-left:4px solid ${COLORS[color]}">
-        <div class="htw-label">${escapeHtml(t.ticket_label)}</div>
-        <div class="htw-time-val" style="color:${COLORS[color]}">${formatHMS(rem)}${t.state === "paused" ? " ⏸" : ""}</div>
-        <div class="htw-actions">
-          <button data-act="go">↗</button>
+      return `<div class="htw-card${blink}" data-id="${t.id}" data-state="${t.state}" style="border-left:4px solid ${COLORS[color]}">
+        <a class="htw-label" href="${escapeAttr(t.ticket_url)}" target="_blank" rel="noopener" title="${escapeAttr(t.ticket_label)}">${escapeHtml(t.ticket_label)}</a>
+        <span class="htw-time-val" style="color:${COLORS[color]}">${formatHMS(rem)}${t.state === "paused" ? " ⏸" : ""}</span>
+        <span class="htw-actions">
           <button data-act="pause">${t.state === "paused" ? "▶" : "⏸"}</button>
           <button data-act="reset">⟲</button>
           <button data-act="del">✕</button>
-        </div>
+        </span>
       </div>`;
     }).join("") || `<div class="htw-empty">нет таймеров</div>`;
   }
@@ -82,8 +103,7 @@ export function mountWidget(root, api, cfg) {
     const now = api.serverNow();
     for (const t of timers) {
       if (t.state !== "running") continue;
-      const rem = remainingOf(t, now);
-      if (rem <= 0 && !fired.has(t.id)) { fired.add(t.id); notify(t); }
+      if (remainingOf(t, now) <= 0 && !fired.has(t.id)) { fired.add(t.id); notify(t); }
     }
     render();
   }
@@ -122,9 +142,62 @@ export function mountWidget(root, api, cfg) {
   return () => clearInterval(ticker);
 }
 
-function labelFromUrl(url) {
-  const m = /tickets?\/(\d+)/i.exec(url);
-  return m ? `Тикет #${m[1]}` : url;
+function currentTicket(cfg) {
+  const m = /\/ticket\/(\d+)/.exec(cfg.currentUrl || "");
+  if (!m) return null;
+  const label = (cfg.currentTitle && cfg.currentTitle.trim()) || ("Тикет #" + m[1]);
+  return { url: cfg.currentUrl, label };
 }
+
+function enableDrag(root, handle) {
+  const doc = root.ownerDocument;
+  let sx, sy, ox, oy, dragging = false;
+  handle.style.cursor = "move";
+  handle.addEventListener("mousedown", (e) => {
+    if (e.target.classList.contains("htw-min")) return;
+    const r = root.getBoundingClientRect();
+    ox = r.left; oy = r.top; sx = e.clientX; sy = e.clientY; dragging = true;
+    root.style.right = "auto"; root.style.bottom = "auto";
+    root.style.left = ox + "px"; root.style.top = oy + "px";
+    e.preventDefault();
+  });
+  doc.addEventListener("mousemove", (e) => {
+    if (!dragging) return;
+    root.style.left = (ox + e.clientX - sx) + "px";
+    root.style.top = (oy + e.clientY - sy) + "px";
+  });
+  doc.addEventListener("mouseup", () => { if (dragging) { dragging = false; saveGeom(root); } });
+}
+
+function observeResize(root) {
+  try {
+    const RO = root.ownerDocument.defaultView.ResizeObserver;
+    if (!RO) return;
+    let t = null;
+    const ro = new RO(() => { clearTimeout(t); t = setTimeout(() => saveGeom(root), 300); });
+    ro.observe(root);
+  } catch (_) { /* no ResizeObserver */ }
+}
+
+function saveGeom(root) {
+  try {
+    localStorage.setItem(LS_KEY, JSON.stringify({
+      left: root.style.left, top: root.style.top,
+      width: root.offsetWidth + "px", height: root.offsetHeight + "px",
+    }));
+  } catch (_) { /* localStorage blocked */ }
+}
+
+function applyGeom(root) {
+  try {
+    const g = JSON.parse(localStorage.getItem(LS_KEY) || "null");
+    if (!g) return;
+    if (g.left && g.left !== "auto") { root.style.left = g.left; root.style.right = "auto"; }
+    if (g.top && g.top !== "auto") { root.style.top = g.top; root.style.bottom = "auto"; }
+    if (g.width) root.style.width = g.width;
+    if (g.height) root.style.height = g.height;
+  } catch (_) { /* ignore */ }
+}
+
 function escapeHtml(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
 function escapeAttr(s) { return escapeHtml(s); }

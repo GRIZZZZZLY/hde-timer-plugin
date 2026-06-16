@@ -17,7 +17,8 @@ export function makeApi(apiBase, authId) {
     if (data !== undefined) opts.data = data;
 
     const res = await HDE.request(opts);
-    let body = res && res.data;
+    // HDE.request может вернуть тело напрямую ИЛИ обёртку {data: body}. Разворачиваем оба случая.
+    let body = (res && res.data !== undefined) ? res.data : res;
     if (typeof body === "string") { try { body = JSON.parse(body); } catch (_) {} }
     if (body && typeof body.now === "number") skew = body.now - clientNow();
     return body;
