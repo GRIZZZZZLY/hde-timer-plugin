@@ -2,6 +2,14 @@ import express from "express";
 import cors from "cors";
 import { listTimers, createTimer, pauseTimer, resumeTimer, resetTimer, deleteTimer } from "./timers.js";
 
+// Канонизируем operator_id: клиент/драйвер может прислать число 98 (node:sqlite пишет
+// его в TEXT-колонку как "98.0") или строку. Срезаем дробный хвост, чтобы запись и
+// чтение всегда совпадали по одному ключу.
+function canonOp(x) {
+  if (x == null) return x;
+  return String(x).trim().replace(/\.0+$/, "");
+}
+
 export function createApp({ db, secret, hdeOrigin, publicDir, now = () => Math.floor(Date.now() / 1000) }) {
   const app = express();
 
@@ -21,7 +29,7 @@ export function createApp({ db, secret, hdeOrigin, publicDir, now = () => Math.f
   });
 
   app.get("/timers", (req, res) => {
-    const op = req.query.op;
+    const op = canonOp(req.query.op);
     if (!op) return res.status(400).json({ error: "op required" });
     res.json({ now: now(), timers: listTimers(db, op) });
   });
@@ -32,7 +40,7 @@ export function createApp({ db, secret, hdeOrigin, publicDir, now = () => Math.f
       return res.status(400).json({ error: "invalid body" });
     }
     const timer = createTimer(db, {
-      operatorId: operator_id, ticketUrl: ticket_url,
+      operatorId: canonOp(operator_id), ticketUrl: ticket_url,
       ticketLabel: ticket_label || ticket_url, durationSec: duration_sec,
     }, now());
     res.status(201).json({ now: now(), timer });

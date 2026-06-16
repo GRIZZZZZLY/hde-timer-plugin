@@ -28,6 +28,18 @@ test("GET /timers requires op and returns server now", async () => {
   assert.deepEqual(res.body.timers, []);
 });
 
+test("operator_id is canonicalized: created as 98.0 / 98 is found by op=98", async () => {
+  const { app } = appWithClock(1000);
+  // числовой operator_id (node:sqlite пишет как "98.0") и строка "98.0"
+  await auth(request(app).post("/timers"))
+    .send({ operator_id: "98.0", ticket_url: "u", ticket_label: "a", duration_sec: 60 }).expect(201);
+  await auth(request(app).post("/timers"))
+    .send({ operator_id: 98, ticket_url: "u", ticket_label: "b", duration_sec: 60 }).expect(201);
+  const res = await auth(request(app).get("/timers?op=98")).expect(200);
+  assert.equal(res.body.timers.length, 2);
+  assert.ok(res.body.timers.every((t) => t.operator_id === "98"));
+});
+
 test("POST /timers creates a running timer with end_ts", async () => {
   const { app } = appWithClock(1000);
   const res = await auth(request(app).post("/timers"))
