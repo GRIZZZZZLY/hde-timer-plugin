@@ -17,9 +17,8 @@ export function makeApi(apiBase, authId) {
     if (data !== undefined) opts.data = data;
 
     const res = await HDE.request(opts);
-    // HDE.request может вернуть тело напрямую ИЛИ обёртку {data: body}. Разворачиваем оба случая.
-    let body = (res && res.data !== undefined) ? res.data : res;
-    if (typeof body === "string") { try { body = JSON.parse(body); } catch (_) {} }
+    try { console.log("[hde-timer] HDE.request", method, url, "→", res); } catch (_) {}
+    const body = unwrap(res);
     if (body && typeof body.now === "number") skew = body.now - clientNow();
     return body;
   }
@@ -31,4 +30,23 @@ export function makeApi(apiBase, authId) {
     remove: (id) => req({ url: `/timers/${id}`, method: "DELETE" }),
     serverNow: () => clientNow() + skew,
   };
+}
+
+// HDE.request может обернуть тело по-разному: вернуть его напрямую, как {data: body},
+// {data: "json-строка"}, {body: ...} и т.п. Разворачиваем вложенность и парсим строки,
+// пока не найдём объект с полем timers/timer/now.
+function unwrap(res) {
+  let b = res;
+  for (let i = 0; i < 5 && b && typeof b === "object"; i++) {
+    if (Array.isArray(b.timers) || b.timer !== undefined || typeof b.now === "number") return b;
+    let next;
+    if (b.data !== undefined) next = b.data;
+    else if (b.body !== undefined) next = b.body;
+    else if (b.response !== undefined) next = b.response;
+    else break;
+    if (typeof next === "string") { try { next = JSON.parse(next); } catch (_) {} }
+    b = next;
+  }
+  if (typeof b === "string") { try { b = JSON.parse(b); } catch (_) {} }
+  return b;
 }

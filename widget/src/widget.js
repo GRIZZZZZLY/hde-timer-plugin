@@ -10,7 +10,8 @@ export function mountWidget(root, api, cfg) {
   let audioCtx = null;
 
   applyGeom(root);
-  const ticket = currentTicket(cfg);
+  const pwin = root.ownerDocument.defaultView; // окно родительской страницы HDE (живое)
+  let lastUrl = "";
 
   root.innerHTML = `
     <div class="htw-head">
@@ -32,11 +33,21 @@ export function mountWidget(root, api, cfg) {
   const minIn = $(".htw-min-in");
   const ticketEl = $(".htw-ticket");
 
-  if (ticket) {
-    ticketEl.innerHTML = `<a class="htw-tlink" href="${escapeAttr(ticket.url)}" target="_blank" rel="noopener" title="${escapeAttr(ticket.label)}">${escapeHtml(ticket.label)}</a>`;
-  } else {
-    ticketEl.innerHTML = `<span class="htw-noticket">Откройте тикет, чтобы поставить таймер</span>`;
+  function readTicket() {
+    const url = pwin.location.href;
+    const m = /\/ticket\/(\d+)/.exec(url);
+    if (!m) return null;
+    const label = subjectFromDom(pwin.document, cfg.subjectSelector) || ("Тикет #" + m[1]);
+    return { url, label };
   }
+
+  function renderHeader() {
+    const t = readTicket();
+    if (t) ticketEl.innerHTML = `<a class="htw-tlink" href="${escapeAttr(t.url)}" target="_blank" rel="noopener" title="${escapeAttr(t.label)}">${escapeHtml(t.label)}</a>`;
+    else ticketEl.innerHTML = `<span class="htw-noticket">Откройте тикет, чтобы поставить таймер</span>`;
+  }
+  renderHeader();
+  lastUrl = pwin.location.href;
 
   $(".htw-min").addEventListener("click", () => root.classList.toggle("htw-collapsed"));
 
@@ -44,12 +55,13 @@ export function mountWidget(root, api, cfg) {
   observeResize(root);
 
   async function add(minutes) {
-    if (!ticket) return;
+    const t = readTicket();
+    if (!t) return;
     const dur = Math.trunc(minutes) * 60;
     if (!(dur > 0)) return;
     await api.create({
-      operator_id: cfg.operatorId, ticket_url: ticket.url,
-      ticket_label: ticket.label, duration_sec: dur,
+      operator_id: cfg.operatorId, ticket_url: t.url,
+      ticket_label: t.label, duration_sec: dur,
     });
     await refresh();
   }
@@ -100,6 +112,7 @@ export function mountWidget(root, api, cfg) {
   }
 
   function tick() {
+    if (pwin.location.href !== lastUrl) { lastUrl = pwin.location.href; renderHeader(); }
     const now = api.serverNow();
     for (const t of timers) {
       if (t.state !== "running") continue;
@@ -142,11 +155,22 @@ export function mountWidget(root, api, cfg) {
   return () => clearInterval(ticker);
 }
 
-function currentTicket(cfg) {
-  const m = /\/ticket\/(\d+)/.exec(cfg.currentUrl || "");
-  if (!m) return null;
-  const label = (cfg.currentTitle && cfg.currentTitle.trim()) || ("Тикет #" + m[1]);
-  return { url: cfg.currentUrl, label };
+// Имя тикета берём из DOM страницы HDE. Точный селектор можно задать клиентской
+// переменной плагина SUBJECT_SEL; иначе пробуем набор эвристик.
+function subjectFromDom(doc, sel) {
+  const read = (s) => {
+    try {
+      const el = doc.querySelector(s);
+      const t = el && (el.textContent || el.value || "").trim();
+      return t || "";
+    } catch (_) { return ""; }
+  };
+  if (sel) { const v = read(sel); if (v) return v; }
+  for (const s of [".ticket-subject", ".tickets-view__subject", ".ticket-view__subject",
+                   "h1.subject", ".ticket-title", "[class*='subject']"]) {
+    const v = read(s); if (v) return v;
+  }
+  return "";
 }
 
 function enableDrag(root, handle) {

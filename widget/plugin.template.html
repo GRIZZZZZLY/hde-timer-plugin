@@ -22,8 +22,7 @@ HDE.on("ready", function () {
       operatorId: operatorId,
       apiBase: HDE.vars.API_BASE,
       authId: HDE.vars.AUTH_ID || null,
-      currentUrl: window.parent.location.href,
-      currentTitle: pdoc.title,
+      subjectSelector: HDE.vars.SUBJECT_SEL || null,
       notify: true
     });
   } catch (e) { console.error("[hde-timer] boot failed:", e); }
