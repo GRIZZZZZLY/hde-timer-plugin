@@ -10,6 +10,8 @@ const STYLE = `
 .htw-head .htw-title{font-weight:bold}
 .htw-summary{font-weight:normal;font-size:12px}
 .htw-head .htw-min{font-size:16px;cursor:pointer;line-height:1;padding:0 4px}
+.htw-head-btns{display:flex;align-items:center;gap:6px}
+.htw-help{cursor:help;width:15px;height:15px;border:1px solid #fff;border-radius:50%;font-size:11px;line-height:14px;text-align:center}
 .htw-root.htw-collapsed{height:auto!important;min-height:0;resize:none}
 .htw-root.htw-collapsed .htw-body{display:none}
 .htw-body{padding:8px}

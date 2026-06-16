@@ -3,6 +3,23 @@ import { formatHMS, colorFor, remainingOf } from "./format.js";
 const COLORS = { green: "#2e7d32", yellow: "#f9a825", red: "#c62828" };
 const QUICK = [10, 15, 30];
 const LS_KEY = "htw-geom";
+const HELP = [
+  "Таймеры-напоминания «вернуться в тикет».",
+  "",
+  "• Открой тикет → жми 10/15/30 мин или впиши минуты и +.",
+  "• Сверху — название текущего тикета (клик = открыть).",
+  "• Цвет: зелёный >5 мин, жёлтый ≤5 мин, красный — просрочено.",
+  "• Группы: Просрочено / Идёт / На паузе, ближайшие сверху.",
+  "",
+  "Кнопки на таймере:",
+  "  ⏰ — автопереход на тикет за 1 мин до конца (вкл/выкл)",
+  "  ✓ — погасить просроченный (стоп сигнал)",
+  "  ⏸/▶ — пауза/продолжить,  ⟲ — сброс,  ✕ — удалить",
+  "",
+  "• Повторный таймер на тот же тикет — предложит продлить.",
+  "• Свёрнутый виджет (_) и иконка плагина показывают счётчики.",
+  "• Таймеры у каждого свои, хранятся на сервере.",
+].join("\n");
 
 export function mountWidget(root, api, cfg) {
   let timers = [];
@@ -19,7 +36,10 @@ export function mountWidget(root, api, cfg) {
   root.innerHTML = `
     <div class="htw-head">
       <span class="htw-title">⏱ Таймеры <span class="htw-summary"></span></span>
-      <span class="htw-min" title="свернуть/развернуть">_</span>
+      <span class="htw-head-btns">
+        <span class="htw-help" title="${escapeAttr(HELP)}">?</span>
+        <span class="htw-min" title="свернуть/развернуть">_</span>
+      </span>
     </div>
     <div class="htw-body">
       <div class="htw-ticket"></div>
