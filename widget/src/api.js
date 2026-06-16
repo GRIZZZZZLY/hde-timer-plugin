@@ -17,7 +17,6 @@ export function makeApi(apiBase, authId) {
     if (data !== undefined) opts.data = data;
 
     const res = await HDE.request(opts);
-    try { console.log("[hde-timer] HDE.request", method, url, "→", res); } catch (_) {}
     const body = unwrap(res);
     if (body && typeof body.now === "number") skew = body.now - clientNow();
     return body;

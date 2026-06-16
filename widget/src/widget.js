@@ -158,18 +158,20 @@ export function mountWidget(root, api, cfg) {
 // Имя тикета берём из DOM страницы HDE. Точный селектор можно задать клиентской
 // переменной плагина SUBJECT_SEL; иначе пробуем набор эвристик.
 function subjectFromDom(doc, sel) {
-  const read = (s) => {
-    try {
-      const el = doc.querySelector(s);
-      const t = el && (el.textContent || el.value || "").trim();
-      return t || "";
-    } catch (_) { return ""; }
+  // Заголовок тикета — текстовый узел прямо внутри h1 (рядом с .sla-terms, иконкой,
+  // кнопкой). Берём только собственный текст элемента, иначе подмешается лишнее.
+  const ownText = (el) => {
+    let s = "";
+    for (const n of el.childNodes) if (n.nodeType === 3) s += n.textContent;
+    s = s.trim();
+    return s || (el.textContent || "").trim();
   };
-  if (sel) { const v = read(sel); if (v) return v; }
-  for (const s of [".ticket-subject", ".tickets-view__subject", ".ticket-view__subject",
-                   "h1.subject", ".ticket-title", "[class*='subject']"]) {
-    const v = read(s); if (v) return v;
-  }
+  const read = (s) => {
+    try { const el = doc.querySelector(s); return el ? ownText(el) : ""; }
+    catch (_) { return ""; }
+  };
+  const selectors = [sel, ".ticket-detail__title h1", ".ticket-subject", ".ticket-title"].filter(Boolean);
+  for (const s of selectors) { const v = read(s); if (v) return v; }
   return "";
 }
 
