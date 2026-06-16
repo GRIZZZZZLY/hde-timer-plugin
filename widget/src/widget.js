@@ -8,10 +8,11 @@ export function mountWidget(root, api, cfg) {
   let timers = [];
   const fired = new Set();
   let audioCtx = null;
+  let badgeHost; // кэш узла иконки плагина для бейджа (undefined = ещё не искали)
 
   const floating = root.classList.contains("htw-floating");
   if (floating) applyGeom(root);
-  const pwin = root.ownerDocument.defaultView; // окно родительской страницы HDE (живое)
+  const pwin = root.ownerDocument.defaultView; // живое окно страницы HDE
   let lastUrl = "";
 
   root.innerHTML = `
@@ -23,15 +24,22 @@ export function mountWidget(root, api, cfg) {
       <div class="htw-ticket"></div>
       <div class="htw-quick">
         ${QUICK.map((m) => `<button class="htw-q" data-min="${m}">${m} мин</button>`).join("")}
+      </div>
+      <div class="htw-row">
         <input class="htw-min-in" type="number" min="1" placeholder="мин" />
         <button class="htw-add" title="добавить">+</button>
+        <input class="htw-deadline" type="time" title="вернуться к времени" />
+        <button class="htw-add-dl" title="поставить к времени">⏰</button>
       </div>
+      <input class="htw-note-in" placeholder="заметка (необязательно)" />
       <div class="htw-list"></div>
     </div>`;
 
   const $ = (s) => root.querySelector(s);
   const listEl = $(".htw-list");
   const minIn = $(".htw-min-in");
+  const deadlineIn = $(".htw-deadline");
+  const noteIn = $(".htw-note-in");
   const ticketEl = $(".htw-ticket");
 
   function readTicket() {
@@ -51,42 +59,67 @@ export function mountWidget(root, api, cfg) {
   lastUrl = pwin.location.href;
 
   $(".htw-min").addEventListener("click", () => root.classList.toggle("htw-collapsed"));
-
   if (floating) { enableDrag(root, $(".htw-head")); observeResize(root); }
 
-  async function add(minutes) {
+  // ── создание / продление ────────────────────────────────────────────────
+  async function doAdd(durationSec) {
     const t = readTicket();
     if (!t) return;
-    const dur = Math.trunc(minutes) * 60;
-    if (!(dur > 0)) return;
-    await api.create({
-      operator_id: cfg.operatorId, ticket_url: t.url,
-      ticket_label: t.label, duration_sec: dur,
-    });
+    if (!(durationSec > 0)) return;
+    const note = noteIn.value.trim();
+    const existing = timers.find((x) => x.ticket_url === t.url);
+    if (existing) {
+      if (!pwin.confirm(`Таймер на «${existing.ticket_label}» уже есть. Продлить на новое время?`)) return;
+      await api.action(existing.id, "set", { duration_sec: durationSec });
+      if (note) await api.action(existing.id, "note", { note });
+    } else {
+      await api.create({ operator_id: cfg.operatorId, ticket_url: t.url, ticket_label: t.label, duration_sec: durationSec, note });
+    }
+    noteIn.value = "";
     await refresh();
   }
 
   root.querySelectorAll(".htw-q").forEach((b) =>
-    b.addEventListener("click", () => add(Number(b.dataset.min))));
+    b.addEventListener("click", () => doAdd(Number(b.dataset.min) * 60)));
 
   $(".htw-add").addEventListener("click", () => {
     const m = parseInt(minIn.value, 10);
-    if (m > 0) { minIn.value = ""; minIn.style.borderColor = ""; add(m); }
-    else { minIn.style.borderColor = "red"; }
+    if (m > 0) { minIn.value = ""; minIn.style.borderColor = ""; doAdd(m * 60); }
+    else minIn.style.borderColor = "red";
   });
 
+  $(".htw-add-dl").addEventListener("click", () => {
+    const secs = secsUntil(deadlineIn.value);
+    if (secs > 0) { deadlineIn.style.borderColor = ""; doAdd(secs); }
+    else deadlineIn.style.borderColor = "red";
+  });
+
+  // ── действия по карточкам ────────────────────────────────────────────────
   listEl.addEventListener("click", async (e) => {
     const card = e.target.closest("[data-id]");
     if (!card) return;
     const id = Number(card.dataset.id);
     const act = e.target.dataset.act;
     if (!act) return;
-    if (act === "pause") await api.action(id, card.dataset.state === "paused" ? "resume" : "pause");
-    if (act === "reset") { fired.delete(id); await api.action(id, "reset"); }
-    if (act === "del") await api.remove(id);
+    if (act === "note") {
+      const t = timers.find((x) => x.id === id);
+      const v = pwin.prompt("Заметка к таймеру:", (t && t.note) || "");
+      if (v === null) return;
+      await api.action(id, "note", { note: v });
+    } else if (act === "ack") {
+      await api.action(id, "ack");
+    } else if (act === "pause") {
+      await api.action(id, card.dataset.state === "paused" ? "resume" : "pause");
+    } else if (act === "reset") {
+      fired.delete(id);
+      await api.action(id, "reset");
+    } else if (act === "del") {
+      await api.remove(id);
+    } else return;
     await refresh();
   });
 
+  // ── данные / отрисовка ───────────────────────────────────────────────────
   async function refresh() {
     const res = await api.list(cfg.operatorId);
     timers = (res && res.timers) || [];
@@ -95,44 +128,65 @@ export function mountWidget(root, api, cfg) {
 
   function render() {
     const now = api.serverNow();
-    listEl.innerHTML = timers.map((t) => {
-      const rem = remainingOf(t, now);
-      const color = colorFor(rem);
-      const blink = (color === "red" && t.state === "running") ? " htw-blink" : "";
-      return `<div class="htw-card${blink}" data-id="${t.id}" data-state="${t.state}" style="border-left:4px solid ${COLORS[color]}">
+    const rows = timers.map((t) => ({ t, rem: remainingOf(t, now) }));
+    const overdue = rows.filter((x) => x.t.state === "running" && x.rem <= 0).sort((a, b) => a.rem - b.rem);
+    const running = rows.filter((x) => x.t.state === "running" && x.rem > 0).sort((a, b) => a.rem - b.rem);
+    const paused = rows.filter((x) => x.t.state === "paused").sort((a, b) => a.rem - b.rem);
+    const html = group("Просрочено", overdue) + group("Идёт", running) + group("На паузе", paused);
+    listEl.innerHTML = html || `<div class="htw-empty">Откройте тикет → 10/15/30 мин</div>`;
+    updateBadge(overdue.length);
+  }
+
+  function group(title, arr) {
+    if (!arr.length) return "";
+    return `<div class="htw-group">${title} (${arr.length})</div>` + arr.map((x) => card(x.t, x.rem)).join("");
+  }
+
+  function card(t, rem) {
+    const color = colorFor(rem);
+    const overdue = color === "red" && t.state === "running";
+    const blink = (overdue && !t.acked) ? " htw-blink" : "";
+    const noteHtml = t.note
+      ? `<div class="htw-note" data-act="note" title="изменить заметку">${escapeHtml(t.note)}</div>`
+      : `<div class="htw-note htw-note-empty" data-act="note">+ заметка</div>`;
+    return `<div class="htw-card${blink}" data-id="${t.id}" data-state="${t.state}" style="border-left:4px solid ${COLORS[color]}">
+      <div class="htw-row1">
         <a class="htw-label" href="${escapeAttr(t.ticket_url)}" target="_blank" rel="noopener" title="${escapeAttr(t.ticket_label)}">${escapeHtml(t.ticket_label)}</a>
         <span class="htw-time-val" style="color:${COLORS[color]}">${formatHMS(rem)}${t.state === "paused" ? " ⏸" : ""}</span>
-        <span class="htw-actions">
-          <button data-act="pause">${t.state === "paused" ? "▶" : "⏸"}</button>
-          <button data-act="reset">⟲</button>
-          <button data-act="del">✕</button>
-        </span>
-      </div>`;
-    }).join("") || `<div class="htw-empty">нет таймеров</div>`;
+      </div>
+      ${noteHtml}
+      <div class="htw-actions">
+        ${overdue && !t.acked ? `<button data-act="ack" title="понял (погасить)">✓</button>` : ""}
+        <button data-act="pause" title="${t.state === "paused" ? "продолжить" : "пауза"}">${t.state === "paused" ? "▶" : "⏸"}</button>
+        <button data-act="reset" title="сброс к исходному">⟲</button>
+        <button data-act="del" title="удалить">✕</button>
+      </div>
+    </div>`;
   }
 
   function tick() {
-    if (cfg.reattach) cfg.reattach(); // вернуть виджет в сайдбар, если SPA его выкинул
+    if (cfg.reattach) cfg.reattach();
     if (pwin.location.href !== lastUrl) { lastUrl = pwin.location.href; renderHeader(); }
     const now = api.serverNow();
     for (const t of timers) {
       if (t.state !== "running") continue;
-      if (remainingOf(t, now) <= 0 && !fired.has(t.id)) { fired.add(t.id); notify(t); }
+      if (remainingOf(t, now) <= 0 && !fired.has(t.id) && !t.acked) { fired.add(t.id); notify(t); }
     }
     render();
   }
 
+  // ── оповещение / бейдж ───────────────────────────────────────────────────
   function notify(t) {
     beep();
     flash(t.id);
-    if (cfg.notify && "Notification" in window && Notification.permission === "granted") {
-      new Notification("Таймер истёк", { body: t.ticket_label });
+    if (cfg.notify && "Notification" in pwin && pwin.Notification.permission === "granted") {
+      new pwin.Notification("Таймер истёк", { body: t.ticket_label });
     }
   }
 
   function beep() {
     try {
-      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      audioCtx = audioCtx || new (pwin.AudioContext || pwin.webkitAudioContext)();
       const o = audioCtx.createOscillator();
       const g = audioCtx.createGain();
       o.connect(g); g.connect(audioCtx.destination);
@@ -143,24 +197,61 @@ export function mountWidget(root, api, cfg) {
 
   function flash(id) {
     root.classList.remove("htw-collapsed");
-    const card = listEl.querySelector(`[data-id="${id}"]`);
-    if (card) { card.classList.add("htw-flash"); setTimeout(() => card.classList.remove("htw-flash"), 3000); }
+    const c = listEl.querySelector(`[data-id="${id}"]`);
+    if (c) { c.classList.add("htw-flash"); setTimeout(() => c.classList.remove("htw-flash"), 3000); }
   }
 
-  if (cfg.notify && "Notification" in window && Notification.permission === "default") {
-    Notification.requestPermission();
+  function resolveBadgeHost() {
+    if (badgeHost !== undefined) return badgeHost;
+    if (cfg.badgeSelector) { badgeHost = pwin.document.querySelector(cfg.badgeSelector) || null; return badgeHost; }
+    const els = pwin.document.querySelectorAll("a,li,div,span");
+    for (const e of els) {
+      const t = (e.textContent || "").trim();
+      if (/^таймер/i.test(t) && t.length < 40 && e.children.length <= 3) { badgeHost = e; return e; }
+    }
+    badgeHost = null;
+    return null;
+  }
+
+  function updateBadge(n) {
+    const host = resolveBadgeHost();
+    if (!host) return;
+    let b = host.querySelector(":scope > .htw-badge");
+    if (n > 0) {
+      if (!b) {
+        b = pwin.document.createElement("span");
+        b.className = "htw-badge";
+        if (getComputedStyle(host).position === "static") host.style.position = "relative";
+        host.appendChild(b);
+      }
+      b.textContent = String(n);
+      b.style.display = "";
+    } else if (b) {
+      b.style.display = "none";
+    }
+  }
+
+  if (cfg.notify && "Notification" in pwin && pwin.Notification.permission === "default") {
+    pwin.Notification.requestPermission();
   }
 
   refresh();
   const ticker = setInterval(tick, 1000);
-  return () => clearInterval(ticker);
+  return () => { clearInterval(ticker); updateBadge(0); };
 }
 
-// Имя тикета берём из DOM страницы HDE. Точный селектор можно задать клиентской
-// переменной плагина SUBJECT_SEL; иначе пробуем набор эвристик.
+// ── helpers ──────────────────────────────────────────────────────────────
+function secsUntil(hhmm) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm || "");
+  if (!m) return 0;
+  const now = new Date();
+  const target = new Date();
+  target.setHours(Number(m[1]), Number(m[2]), 0, 0);
+  if (target <= now) target.setDate(target.getDate() + 1); // время уже прошло — значит завтра
+  return Math.round((target - now) / 1000);
+}
+
 function subjectFromDom(doc, sel) {
-  // Заголовок тикета — текстовый узел прямо внутри h1 (рядом с .sla-terms, иконкой,
-  // кнопкой). Берём только собственный текст элемента, иначе подмешается лишнее.
   const ownText = (el) => {
     let s = "";
     for (const n of el.childNodes) if (n.nodeType === 3) s += n.textContent;

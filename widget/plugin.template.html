@@ -28,6 +28,7 @@ HDE.on("ready", function () {
       authId: HDE.vars.AUTH_ID || null,
       subjectSelector: HDE.vars.SUBJECT_SEL || null,
       mountSelector: HDE.vars.MOUNT_SEL || null,
+      badgeSelector: HDE.vars.BADGE_SEL || null,
       notify: true
     });
   } catch (e) { console.error("[hde-timer] boot failed:", e); }

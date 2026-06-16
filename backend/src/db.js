@@ -13,9 +13,19 @@ export function openDb(path) {
       end_ts INTEGER,
       state TEXT NOT NULL,
       paused_remaining_sec INTEGER,
-      created_ts INTEGER NOT NULL
+      created_ts INTEGER NOT NULL,
+      note TEXT NOT NULL DEFAULT '',
+      acked INTEGER NOT NULL DEFAULT 0
     );
     CREATE INDEX IF NOT EXISTS idx_timers_op ON timers(operator_id);
   `);
+  migrate(db);
   return db;
+}
+
+// Добавляем новые колонки в уже существующие БД (CREATE IF NOT EXISTS их не меняет).
+function migrate(db) {
+  const cols = db.prepare("PRAGMA table_info(timers)").all().map((c) => c.name);
+  if (!cols.includes("note")) db.exec("ALTER TABLE timers ADD COLUMN note TEXT NOT NULL DEFAULT ''");
+  if (!cols.includes("acked")) db.exec("ALTER TABLE timers ADD COLUMN acked INTEGER NOT NULL DEFAULT 0");
 }

@@ -40,6 +40,29 @@ test("operator_id is canonicalized: created as 98.0 / 98 is found by op=98", asy
   assert.ok(res.body.timers.every((t) => t.operator_id === "98"));
 });
 
+test("POST note + PATCH set/ack/note", async () => {
+  const ctx = appWithClock(1000);
+  const created = await auth(request(ctx.app).post("/timers"))
+    .send({ operator_id: "1", ticket_url: "u", ticket_label: "a", duration_sec: 60, note: "hi" }).expect(201);
+  const id = created.body.timer.id;
+  assert.equal(created.body.timer.note, "hi");
+  assert.equal(created.body.timer.acked, 0);
+
+  ctx.setNow(2000);
+  let r = await auth(request(ctx.app).patch(`/timers/${id}`)).send({ action: "set", duration_sec: 600 }).expect(200);
+  assert.equal(r.body.timer.duration_sec, 600);
+  assert.equal(r.body.timer.end_ts, 2600);
+  assert.equal(r.body.timer.acked, 0);
+
+  r = await auth(request(ctx.app).patch(`/timers/${id}`)).send({ action: "ack" }).expect(200);
+  assert.equal(r.body.timer.acked, 1);
+
+  r = await auth(request(ctx.app).patch(`/timers/${id}`)).send({ action: "note", note: "bye" }).expect(200);
+  assert.equal(r.body.timer.note, "bye");
+
+  await auth(request(ctx.app).patch(`/timers/${id}`)).send({ action: "set", duration_sec: 0 }).expect(400);
+});
+
 test("POST /timers creates a running timer with end_ts", async () => {
   const { app } = appWithClock(1000);
   const res = await auth(request(app).post("/timers"))

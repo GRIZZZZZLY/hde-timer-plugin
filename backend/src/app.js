@@ -1,6 +1,6 @@
 import express from "express";
 import cors from "cors";
-import { listTimers, createTimer, pauseTimer, resumeTimer, resetTimer, deleteTimer } from "./timers.js";
+import { listTimers, createTimer, pauseTimer, resumeTimer, resetTimer, setDuration, ackTimer, setNote, deleteTimer } from "./timers.js";
 
 // Канонизируем operator_id: клиент/драйвер может прислать число 98 (node:sqlite пишет
 // его в TEXT-колонку как "98.0") или строку. Срезаем дробный хвост, чтобы запись и
@@ -35,22 +35,32 @@ export function createApp({ db, secret, hdeOrigin, publicDir, now = () => Math.f
   });
 
   app.post("/timers", (req, res) => {
-    const { operator_id, ticket_url, ticket_label, duration_sec } = req.body || {};
+    const { operator_id, ticket_url, ticket_label, duration_sec, note } = req.body || {};
     if (!operator_id || !ticket_url || !Number.isInteger(duration_sec) || duration_sec <= 0) {
       return res.status(400).json({ error: "invalid body" });
     }
     const timer = createTimer(db, {
       operatorId: canonOp(operator_id), ticketUrl: ticket_url,
-      ticketLabel: ticket_label || ticket_url, durationSec: duration_sec,
+      ticketLabel: ticket_label || ticket_url, durationSec: duration_sec, note,
     }, now());
     res.status(201).json({ now: now(), timer });
   });
 
   app.patch("/timers/:id", (req, res) => {
     const id = Number(req.params.id);
-    const fn = { pause: pauseTimer, resume: resumeTimer, reset: resetTimer }[req.body?.action];
-    if (!fn) return res.status(400).json({ error: "invalid action" });
-    const timer = fn(db, id, now());
+    const { action, duration_sec, note } = req.body || {};
+    let timer;
+    if (action === "pause") timer = pauseTimer(db, id, now());
+    else if (action === "resume") timer = resumeTimer(db, id, now());
+    else if (action === "reset") timer = resetTimer(db, id, now());
+    else if (action === "ack") timer = ackTimer(db, id);
+    else if (action === "note") timer = setNote(db, id, String(note == null ? "" : note));
+    else if (action === "set") {
+      if (!Number.isInteger(duration_sec) || duration_sec <= 0) return res.status(400).json({ error: "invalid duration" });
+      timer = setDuration(db, id, duration_sec, now());
+    } else {
+      return res.status(400).json({ error: "invalid action" });
+    }
     if (!timer) return res.status(404).json({ error: "not found" });
     res.json({ now: now(), timer });
   });
