@@ -28,18 +28,13 @@ export function mountWidget(root, api, cfg) {
       <div class="htw-row">
         <input class="htw-min-in" type="number" min="1" placeholder="мин" />
         <button class="htw-add" title="добавить">+</button>
-        <input class="htw-deadline" type="time" title="вернуться к времени" />
-        <button class="htw-add-dl" title="поставить к времени">⏰</button>
       </div>
-      <input class="htw-note-in" placeholder="заметка (необязательно)" />
       <div class="htw-list"></div>
     </div>`;
 
   const $ = (s) => root.querySelector(s);
   const listEl = $(".htw-list");
   const minIn = $(".htw-min-in");
-  const deadlineIn = $(".htw-deadline");
-  const noteIn = $(".htw-note-in");
   const ticketEl = $(".htw-ticket");
 
   function readTicket() {
@@ -66,16 +61,13 @@ export function mountWidget(root, api, cfg) {
     const t = readTicket();
     if (!t) return;
     if (!(durationSec > 0)) return;
-    const note = noteIn.value.trim();
     const existing = timers.find((x) => x.ticket_url === t.url);
     if (existing) {
       if (!pwin.confirm(`Таймер на «${existing.ticket_label}» уже есть. Продлить на новое время?`)) return;
       await api.action(existing.id, "set", { duration_sec: durationSec });
-      if (note) await api.action(existing.id, "note", { note });
     } else {
-      await api.create({ operator_id: cfg.operatorId, ticket_url: t.url, ticket_label: t.label, duration_sec: durationSec, note });
+      await api.create({ operator_id: cfg.operatorId, ticket_url: t.url, ticket_label: t.label, duration_sec: durationSec });
     }
-    noteIn.value = "";
     await refresh();
   }
 
@@ -88,12 +80,6 @@ export function mountWidget(root, api, cfg) {
     else minIn.style.borderColor = "red";
   });
 
-  $(".htw-add-dl").addEventListener("click", () => {
-    const secs = secsUntil(deadlineIn.value);
-    if (secs > 0) { deadlineIn.style.borderColor = ""; doAdd(secs); }
-    else deadlineIn.style.borderColor = "red";
-  });
-
   // ── действия по карточкам ────────────────────────────────────────────────
   listEl.addEventListener("click", async (e) => {
     const card = e.target.closest("[data-id]");
@@ -101,12 +87,7 @@ export function mountWidget(root, api, cfg) {
     const id = Number(card.dataset.id);
     const act = e.target.dataset.act;
     if (!act) return;
-    if (act === "note") {
-      const t = timers.find((x) => x.id === id);
-      const v = pwin.prompt("Заметка к таймеру:", (t && t.note) || "");
-      if (v === null) return;
-      await api.action(id, "note", { note: v });
-    } else if (act === "ack") {
+    if (act === "ack") {
       await api.action(id, "ack");
     } else if (act === "pause") {
       await api.action(id, card.dataset.state === "paused" ? "resume" : "pause");
@@ -146,15 +127,11 @@ export function mountWidget(root, api, cfg) {
     const color = colorFor(rem);
     const overdue = color === "red" && t.state === "running";
     const blink = (overdue && !t.acked) ? " htw-blink" : "";
-    const noteHtml = t.note
-      ? `<div class="htw-note" data-act="note" title="изменить заметку">${escapeHtml(t.note)}</div>`
-      : `<div class="htw-note htw-note-empty" data-act="note">+ заметка</div>`;
     return `<div class="htw-card${blink}" data-id="${t.id}" data-state="${t.state}" style="border-left:4px solid ${COLORS[color]}">
       <div class="htw-row1">
         <a class="htw-label" href="${escapeAttr(t.ticket_url)}" target="_blank" rel="noopener" title="${escapeAttr(t.ticket_label)}">${escapeHtml(t.ticket_label)}</a>
         <span class="htw-time-val" style="color:${COLORS[color]}">${formatHMS(rem)}${t.state === "paused" ? " ⏸" : ""}</span>
       </div>
-      ${noteHtml}
       <div class="htw-actions">
         ${overdue && !t.acked ? `<button data-act="ack" title="понял (погасить)">✓</button>` : ""}
         <button data-act="pause" title="${t.state === "paused" ? "продолжить" : "пауза"}">${t.state === "paused" ? "▶" : "⏸"}</button>
@@ -241,16 +218,6 @@ export function mountWidget(root, api, cfg) {
 }
 
 // ── helpers ──────────────────────────────────────────────────────────────
-function secsUntil(hhmm) {
-  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm || "");
-  if (!m) return 0;
-  const now = new Date();
-  const target = new Date();
-  target.setHours(Number(m[1]), Number(m[2]), 0, 0);
-  if (target <= now) target.setDate(target.getDate() + 1); // время уже прошло — значит завтра
-  return Math.round((target - now) / 1000);
-}
-
 function subjectFromDom(doc, sel) {
   const ownText = (el) => {
     let s = "";

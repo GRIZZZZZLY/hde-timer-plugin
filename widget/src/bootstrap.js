@@ -19,19 +19,15 @@ const STYLE = `
 .htw-quick{display:flex;gap:4px;margin-bottom:6px;flex-wrap:wrap;align-items:center}
 .htw-q{background:#eef6f8;border:1px solid #23869b;color:#23869b;border-radius:4px;padding:3px 6px;cursor:pointer;font-size:12px}
 .htw-q:hover{background:#23869b;color:#fff}
-.htw-row{display:flex;gap:4px;margin-bottom:6px;align-items:center;flex-wrap:wrap}
-.htw-min-in{width:50px;padding:3px}
-.htw-deadline{padding:2px}
-.htw-add,.htw-add-dl{background:#23869b;color:#fff;border:none;border-radius:4px;padding:3px 9px;cursor:pointer;font-size:14px}
-.htw-note-in{width:100%;box-sizing:border-box;padding:3px;margin-bottom:8px}
+.htw-row{display:flex;gap:4px;margin-bottom:8px;align-items:center;flex-wrap:wrap}
+.htw-min-in{width:60px;padding:3px}
+.htw-add{background:#23869b;color:#fff;border:none;border-radius:4px;padding:3px 9px;cursor:pointer;font-size:14px}
 .htw-group{font-size:11px;font-weight:bold;color:#888;text-transform:uppercase;margin:6px 0 3px}
 .htw-card{display:flex;flex-direction:column;gap:3px;padding:6px;margin-bottom:6px;background:#f6f6f6;border-radius:4px}
 .htw-row1{display:flex;align-items:center;gap:6px}
 .htw-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#23869b;text-decoration:none}
 .htw-label:hover{text-decoration:underline}
 .htw-time-val{font-variant-numeric:tabular-nums;font-weight:bold;white-space:nowrap}
-.htw-note{font-size:11px;color:#555;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.htw-note-empty{color:#bbb;font-style:italic}
 .htw-actions{display:flex;gap:2px;justify-content:flex-end}
 .htw-actions button{background:none;border:none;cursor:pointer;font-size:14px;padding:0 3px}
 .htw-empty{color:#999;text-align:center;padding:8px}
