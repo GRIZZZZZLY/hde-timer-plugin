@@ -7,6 +7,11 @@ import { createApp } from "./app.js";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.join(__dirname, "..", "public");
 
+if (!process.env.PLUGIN_SECRET || !process.env.HDE_ORIGIN) {
+  console.error("FATAL: PLUGIN_SECRET and HDE_ORIGIN must be set (see .env.example)");
+  process.exit(1);
+}
+
 const db = openDb(process.env.DB_PATH || "./timers.db");
 const app = createApp({
   db,
