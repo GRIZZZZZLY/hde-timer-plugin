@@ -1,3 +1,4 @@
+import { mountReport } from "./report.js";
 import { makeApi } from "./api.js";
 import { mountWidget } from "./widget.js";
 
@@ -97,6 +98,8 @@ export function boot(parentWin, cfg) {
 
   const api = makeApi(cfg.apiBase, cfg.authId);
   parentWin.__HDE_TIMER_TEARDOWN__ = mountWidget(root, api, cfg);
+  // Дашборд — в СОБСТВЕННЫЙ документ окна плагина (не в parent).
+  try { mountReport(document.body, api, cfg); } catch (_) {}
 }
 
 // Плагин исполняется в iframe-контексте HDE; виджет монтируется в родительскую страницу.

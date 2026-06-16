@@ -98,7 +98,7 @@ export function mountWidget(root, api, cfg) {
       if (!pwin.confirm(`Таймер на «${existing.ticket_label}» уже есть. Продлить на новое время?`)) return;
       await api.action(existing.id, "set", { duration_sec: durationSec });
     } else {
-      await api.create({ operator_id: cfg.operatorId, ticket_url: t.url, ticket_label: t.label, duration_sec: durationSec });
+      await api.create({ operator_id: cfg.operatorId, ticket_url: t.url, ticket_label: t.label, duration_sec: durationSec, operator_name: cfg.operatorName || "" });
     }
     await refresh();
   }

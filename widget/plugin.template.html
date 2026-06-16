@@ -18,8 +18,20 @@ HDE.on("ready", function () {
       operatorId = uid == null ? "" : String(uid).split(".")[0]; // 98.0 -> "98"
     } catch (e) { console.warn("[hde-timer] menuAppInitialState:", e); }
     if (!operatorId) { console.warn("[hde-timer] operatorId not found"); return; }
+    var operatorName = "";
+    try {
+      if (HDE.vars.NAME_SEL) {
+        var nel = pdoc.querySelector(HDE.vars.NAME_SEL);
+        if (nel) operatorName = (nel.textContent || "").trim();
+      }
+      if (!operatorName) {
+        var cu = (st && st.currentUser) || {};
+        operatorName = String(cu.name || cu.full_name || cu.fio || cu.fullName || "").trim();
+      }
+    } catch (e) {}
     window.__HDE_TIMER_BOOT__({
       operatorId: operatorId,
+      operatorName: operatorName,
       apiBase: HDE.vars.API_BASE,
       authId: HDE.vars.AUTH_ID || null,
       subjectSelector: HDE.vars.SUBJECT_SEL || null,
