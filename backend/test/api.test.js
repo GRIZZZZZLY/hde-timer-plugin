@@ -53,3 +53,44 @@ test("POST then GET isolates by operator", async () => {
   const r1 = await auth(request(app).get("/timers?op=op1")).expect(200);
   assert.equal(r1.body.timers.length, 1);
 });
+
+async function createOne(app, start) {
+  const res = await auth(request(app).post("/timers"))
+    .send({ operator_id: "op1", ticket_url: "u", ticket_label: "a", duration_sec: 600 })
+    .expect(201);
+  return res.body.timer.id;
+}
+
+test("PATCH pause/resume/reset transitions", async () => {
+  const ctx = appWithClock(1000);
+  const id = await createOne(ctx.app, 1000);
+
+  ctx.setNow(1100);
+  let r = await auth(request(ctx.app).patch(`/timers/${id}`)).send({ action: "pause" }).expect(200);
+  assert.equal(r.body.timer.state, "paused");
+  assert.equal(r.body.timer.paused_remaining_sec, 500);
+
+  ctx.setNow(5000);
+  r = await auth(request(ctx.app).patch(`/timers/${id}`)).send({ action: "resume" }).expect(200);
+  assert.equal(r.body.timer.end_ts, 5500);
+
+  ctx.setNow(9000);
+  r = await auth(request(ctx.app).patch(`/timers/${id}`)).send({ action: "reset" }).expect(200);
+  assert.equal(r.body.timer.end_ts, 9600);
+});
+
+test("PATCH invalid action -> 400, missing id -> 404", async () => {
+  const ctx = appWithClock(1000);
+  const id = await createOne(ctx.app, 1000);
+  await auth(request(ctx.app).patch(`/timers/${id}`)).send({ action: "nope" }).expect(400);
+  await auth(request(ctx.app).patch(`/timers/999999`)).send({ action: "pause" }).expect(404);
+});
+
+test("DELETE removes timer and is idempotent", async () => {
+  const ctx = appWithClock(1000);
+  const id = await createOne(ctx.app, 1000);
+  await auth(request(ctx.app).delete(`/timers/${id}`)).expect(200);
+  const r = await auth(request(ctx.app).get("/timers?op=op1")).expect(200);
+  assert.equal(r.body.timers.length, 0);
+  await auth(request(ctx.app).delete(`/timers/${id}`)).expect(200); // idempotent
+});
