@@ -53,3 +53,12 @@ test("string response body is JSON-parsed", async () => {
   const res = await api.list("op1");
   assert.equal(res.timers.length, 1);
 });
+
+test("report() GETs /report with period", async () => {
+  const calls = stubHDE([{ now: 1, since: 0, period: "week", rows: [] }]);
+  const api = makeApi("https://b/timer");
+  const res = await api.report("week");
+  assert.equal(res.period, "week");
+  assert.match(calls[0].url, /\/report\?period=week$/);
+  assert.equal(calls[0].method, "GET");
+});

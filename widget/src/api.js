@@ -27,6 +27,7 @@ export function makeApi(apiBase, authId) {
     create: (data) => req({ url: "/timers", method: "POST", data }),
     action: (id, action, extra) => req({ url: `/timers/${id}`, method: "PATCH", data: { action, ...(extra || {}) } }),
     remove: (id) => req({ url: `/timers/${id}`, method: "DELETE" }),
+    report: (period) => req({ url: `/report?period=${encodeURIComponent(period || "all")}`, method: "GET" }),
     serverNow: () => clientNow() + skew,
   };
 }
