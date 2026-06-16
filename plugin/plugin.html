@@ -3,10 +3,19 @@
      Клиентская переменная: API_BASE (напр. https://your-vps:3000). -->
 <script>
   HDE.on("ready", () => {
-    const state = HDE.getState();
-    // ВАЖНО: путь к id оператора подтверждается спайком (Task 0). По умолчанию:
-    const operatorId = String((state.user && state.user.id) || "");
-    if (!operatorId) { console.warn("[hde-timer] operatorId not found in getState"); return; }
+    const pdoc = window.parent.document;
+
+    // ID оператора берётся из menuAppInitialState родительской страницы
+    // (подтверждено спайком Task 0: HDE.getState() его не отдаёт).
+    let operatorId = "";
+    try {
+      const el = pdoc.getElementById("menuAppInitialState");
+      const appState = JSON.parse(el.innerHTML);
+      operatorId = String(appState.currentUser && appState.currentUser.userId || "");
+    } catch (e) {
+      console.warn("[hde-timer] cannot read menuAppInitialState:", e);
+    }
+    if (!operatorId) { console.warn("[hde-timer] operatorId not found"); return; }
 
     const cfg = {
       operatorId,
@@ -16,7 +25,6 @@
       notify: true
     };
 
-    const pdoc = window.parent.document;
     pdoc.defaultView.__HDE_TIMER_CFG__ = cfg;
 
     const existing = pdoc.getElementById("htw-loader");

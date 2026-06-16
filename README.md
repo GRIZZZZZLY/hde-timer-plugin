@@ -53,7 +53,7 @@ cd widget  && npm test   #  8 тестов (format + api)
 1. Админка HDE → создать плагин типа **Глобально**, вставить содержимое `plugin/plugin.html` в раздел HTML/JS.
 2. **Серверная переменная** `PLUGIN_SECRET` = тот же секрет, что у бэкенда.
 3. **Клиентская переменная** `API_BASE` = базовый URL бэкенда (напр. `https://your-host`).
-4. **operator_id**: `plugin.html` берёт его из `HDE.getState()` по пути `state.user.id`. Этот путь обязан быть подтверждён спайком (Task 0 плана) на реальной инсталляции HDE — он зависит от версии. Если путь неверный, виджет молча не смонтируется и пишет warning в консоль. Проверка: в консоли браузера на странице HDE выполнить `console.log(HDE.getState())` и сверить ключ id оператора; при расхождении поправить путь в `plugin.html`.
+4. **operator_id**: `plugin.html` берёт его из родительской страницы — `JSON.parse(parent.document.getElementById("menuAppInitialState").innerHTML).currentUser.userId` (подтверждено спайком, см. [docs/spike-notes.md](docs/spike-notes.md); `HDE.getState()` ID оператора НЕ отдаёт). Путь может отличаться между версиями HDE — при пустом operator_id виджет не монтируется и пишет warning; тогда сверить структуру `menuAppInitialState` в консоли.
 
 ## Переменные окружения (backend/.env)
 
