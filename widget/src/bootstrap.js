@@ -50,6 +50,13 @@ function resolveMount(pdoc, cfg) {
   const nodes = pdoc.querySelectorAll("div,span,h1,h2,h3,h4,h5,a,p,b");
   for (const e of nodes) {
     if (e.children.length <= 1 && (e.textContent || "").trim().toLowerCase() === "метки") {
+      // поднимаемся от заголовка к BEM-блоку секции меток (класс-токен, кончающийся на "tags")
+      let p = e;
+      for (let i = 0; i < 6 && p; i++) {
+        const cls = (p.getAttribute && p.getAttribute("class")) || "";
+        if (/(?:^|\s)[\w-]*tags(?:\s|$)/.test(cls)) return p;
+        p = p.parentElement;
+      }
       return e.parentElement || e;
     }
   }
