@@ -16,6 +16,8 @@ const HELP = [
   "  ✓ — погасить просроченный (стоп сигнал)",
   "  ⏸/▶ — пауза/продолжить,  ⟲ — сброс,  ✕ — удалить",
   "",
+  "• Открыл тикет — его таймер встаёт на паузу.",
+  "• Тикет «Выполнено/Закрыто» — таймер удаляется сам.",
   "• Повторный таймер на тот же тикет — предложит продлить.",
   "• Свёрнутый виджет (_) и иконка плагина показывают счётчики.",
   "• Таймеры у каждого свои, хранятся на сервере.",
@@ -32,6 +34,7 @@ export function mountWidget(root, api, cfg) {
   if (floating) applyGeom(root);
   const pwin = root.ownerDocument.defaultView; // живое окно страницы HDE
   let lastUrl = "";
+  let pauseHandled = false; // авто-пауза при входе в тикет — один раз за визит
 
   root.innerHTML = `
     <div class="htw-head">
@@ -180,9 +183,49 @@ export function mountWidget(root, api, cfg) {
     </div>`;
   }
 
+  // (7) открыл тикет → ставим его таймер на паузу (один раз за визит)
+  function autoPauseOnOpen() {
+    if (pauseHandled) return;
+    pauseHandled = true;
+    const tid = ticketIdOf(pwin.location.href);
+    if (!tid) return;
+    const t = timers.find((x) => ticketIdOf(x.ticket_url) === tid && x.state === "running");
+    if (t) api.action(t.id, "pause").then(refresh).catch(() => {});
+  }
+
+  // (8) тикет в «Выполнено/Закрыто» → удаляем его таймер
+  function autoCloseIfDone() {
+    const tid = ticketIdOf(pwin.location.href);
+    if (!tid) return;
+    const t = timers.find((x) => ticketIdOf(x.ticket_url) === tid);
+    if (!t) return;
+    const st = currentStatusText();
+    if (st && isDone(st, cfg)) api.remove(t.id).then(refresh).catch(() => {});
+  }
+
+  function currentStatusText() {
+    const doc = pwin.document;
+    if (cfg.statusSelector) {
+      const el = doc.querySelector(cfg.statusSelector);
+      if (el) return (el.value || el.textContent || "").trim().toLowerCase();
+    }
+    const nodes = doc.querySelectorAll("label,span,div");
+    for (const e of nodes) {
+      if ((e.textContent || "").trim().toLowerCase() === "статус") {
+        const scope = e.parentElement || e;
+        const ctl = scope.querySelector("select,input,button,[class*='value'],[class*='select']");
+        if (ctl) return (ctl.value || ctl.textContent || "").trim().toLowerCase();
+        if (e.nextElementSibling) return (e.nextElementSibling.textContent || "").trim().toLowerCase();
+      }
+    }
+    return "";
+  }
+
   function tick() {
     if (cfg.reattach) cfg.reattach();
-    if (pwin.location.href !== lastUrl) { lastUrl = pwin.location.href; renderHeader(); }
+    if (pwin.location.href !== lastUrl) { lastUrl = pwin.location.href; renderHeader(); pauseHandled = false; }
+    autoPauseOnOpen();
+    autoCloseIfDone();
     const now = api.serverNow();
     for (const t of timers) {
       if (t.state !== "running") continue;
@@ -260,6 +303,12 @@ export function mountWidget(root, api, cfg) {
 function ticketIdOf(url) {
   const m = /\/ticket\/(\d+)/.exec(url || "");
   return m ? m[1] : "";
+}
+
+function isDone(statusText, cfg) {
+  const words = String(cfg.doneWords || "выполнен,закрыт,решен,closed,resolved,done,completed")
+    .split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+  return words.some((w) => statusText.includes(w));
 }
 
 function subjectFromDom(doc, sel) {
