@@ -23,8 +23,6 @@ const STYLE = `
 .htw-row{display:flex;gap:4px;margin-bottom:8px;align-items:center;flex-wrap:wrap}
 .htw-min-in{width:60px;padding:3px}
 .htw-add{background:#23869b;color:#fff;border:none;border-radius:4px;padding:3px 9px;cursor:pointer;font-size:14px}
-.htw-auto{display:flex;align-items:center;gap:5px;font-size:11px;color:#555;margin-bottom:8px;cursor:pointer}
-.htw-auto input{margin:0}
 .htw-group{font-size:11px;font-weight:bold;color:#888;text-transform:uppercase;margin:6px 0 3px}
 .htw-card{display:flex;flex-direction:column;gap:3px;padding:6px;margin-bottom:6px;background:#f6f6f6;border-radius:4px}
 .htw-row1{display:flex;align-items:center;gap:6px}
@@ -32,7 +30,9 @@ const STYLE = `
 .htw-label:hover{text-decoration:underline}
 .htw-time-val{font-variant-numeric:tabular-nums;font-weight:bold;white-space:nowrap}
 .htw-actions{display:flex;gap:2px;justify-content:flex-end}
-.htw-actions button{background:none;border:none;cursor:pointer;font-size:14px;padding:0 3px}
+.htw-actions button{background:none;border:none;cursor:pointer;font-size:14px;padding:0 3px;opacity:.55}
+.htw-actions button:hover{opacity:1}
+.htw-actions button.htw-on{opacity:1;filter:drop-shadow(0 0 2px #23869b)}
 .htw-empty{color:#999;text-align:center;padding:8px}
 .htw-badge{position:absolute;top:2px;right:2px;background:#c62828;color:#fff;border-radius:9px;font-size:10px;line-height:16px;min-width:16px;height:16px;padding:0 4px;text-align:center;z-index:100000;box-sizing:border-box}
 .htw-blink{animation:htw-blink 1s steps(2,start) infinite}

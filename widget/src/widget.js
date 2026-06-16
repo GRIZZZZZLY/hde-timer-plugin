@@ -30,14 +30,12 @@ export function mountWidget(root, api, cfg) {
         <input class="htw-min-in" type="number" min="1" placeholder="мин" />
         <button class="htw-add" title="добавить">+</button>
       </div>
-      <label class="htw-auto"><input type="checkbox" class="htw-auto-in" /> открывать тикет за 1 мин до конца</label>
       <div class="htw-list"></div>
     </div>`;
 
   const $ = (s) => root.querySelector(s);
   const listEl = $(".htw-list");
   const minIn = $(".htw-min-in");
-  const autoIn = $(".htw-auto-in");
   const ticketEl = $(".htw-ticket");
   const summaryEl = $(".htw-summary");
 
@@ -70,7 +68,7 @@ export function mountWidget(root, api, cfg) {
       if (!pwin.confirm(`Таймер на «${existing.ticket_label}» уже есть. Продлить на новое время?`)) return;
       await api.action(existing.id, "set", { duration_sec: durationSec });
     } else {
-      await api.create({ operator_id: cfg.operatorId, ticket_url: t.url, ticket_label: t.label, duration_sec: durationSec, autoopen: autoIn.checked ? 1 : 0 });
+      await api.create({ operator_id: cfg.operatorId, ticket_url: t.url, ticket_label: t.label, duration_sec: durationSec });
     }
     await refresh();
   }
@@ -93,6 +91,11 @@ export function mountWidget(root, api, cfg) {
     if (!act) return;
     if (act === "ack") {
       await api.action(id, "ack");
+    } else if (act === "open") {
+      const t = timers.find((x) => x.id === id);
+      const next = t && t.autoopen ? 0 : 1;
+      if (next === 0) opened.delete(id);
+      await api.action(id, "autoopen", { autoopen: next });
     } else if (act === "pause") {
       await api.action(id, card.dataset.state === "paused" ? "resume" : "pause");
     } else if (act === "reset") {
@@ -145,6 +148,7 @@ export function mountWidget(root, api, cfg) {
       </div>
       <div class="htw-actions">
         ${overdue && !t.acked ? `<button data-act="ack" title="понял (погасить)">✓</button>` : ""}
+        <button data-act="open" class="${t.autoopen ? "htw-on" : ""}" title="${t.autoopen ? "автооткрытие за 1 мин: ВКЛ" : "автооткрытие за 1 мин: выкл"}">⏰</button>
         <button data-act="pause" title="${t.state === "paused" ? "продолжить" : "пауза"}">${t.state === "paused" ? "▶" : "⏸"}</button>
         <button data-act="reset" title="сброс к исходному">⟲</button>
         <button data-act="del" title="удалить">✕</button>

@@ -68,6 +68,13 @@ export function setNote(db, id, note) {
   return getTimer(db, id);
 }
 
+export function setAutoopen(db, id, autoopen) {
+  const t = getTimer(db, id);
+  if (!t) return null;
+  db.prepare("UPDATE timers SET autoopen=? WHERE id=?").run(autoopen ? 1 : 0, id);
+  return getTimer(db, id);
+}
+
 export function deleteTimer(db, id) {
   db.prepare("DELETE FROM timers WHERE id = ?").run(id);
   return true;

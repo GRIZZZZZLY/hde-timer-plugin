@@ -61,6 +61,11 @@ test("POST note + PATCH set/ack/note", async () => {
   r = await auth(request(ctx.app).patch(`/timers/${id}`)).send({ action: "note", note: "bye" }).expect(200);
   assert.equal(r.body.timer.note, "bye");
 
+  r = await auth(request(ctx.app).patch(`/timers/${id}`)).send({ action: "autoopen", autoopen: 0 }).expect(200);
+  assert.equal(r.body.timer.autoopen, 0);
+  r = await auth(request(ctx.app).patch(`/timers/${id}`)).send({ action: "autoopen", autoopen: 1 }).expect(200);
+  assert.equal(r.body.timer.autoopen, 1);
+
   await auth(request(ctx.app).patch(`/timers/${id}`)).send({ action: "set", duration_sec: 0 }).expect(400);
 });
 

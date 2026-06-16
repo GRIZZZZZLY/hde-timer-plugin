@@ -1,6 +1,6 @@
 import express from "express";
 import cors from "cors";
-import { listTimers, createTimer, pauseTimer, resumeTimer, resetTimer, setDuration, ackTimer, setNote, deleteTimer } from "./timers.js";
+import { listTimers, createTimer, pauseTimer, resumeTimer, resetTimer, setDuration, ackTimer, setNote, setAutoopen, deleteTimer } from "./timers.js";
 
 // Канонизируем operator_id: клиент/драйвер может прислать число 98 (node:sqlite пишет
 // его в TEXT-колонку как "98.0") или строку. Срезаем дробный хвост, чтобы запись и
@@ -48,13 +48,14 @@ export function createApp({ db, secret, hdeOrigin, publicDir, now = () => Math.f
 
   app.patch("/timers/:id", (req, res) => {
     const id = Number(req.params.id);
-    const { action, duration_sec, note } = req.body || {};
+    const { action, duration_sec, note, autoopen } = req.body || {};
     let timer;
     if (action === "pause") timer = pauseTimer(db, id, now());
     else if (action === "resume") timer = resumeTimer(db, id, now());
     else if (action === "reset") timer = resetTimer(db, id, now());
     else if (action === "ack") timer = ackTimer(db, id);
     else if (action === "note") timer = setNote(db, id, String(note == null ? "" : note));
+    else if (action === "autoopen") timer = setAutoopen(db, id, autoopen);
     else if (action === "set") {
       if (!Number.isInteger(duration_sec) || duration_sec <= 0) return res.status(400).json({ error: "invalid duration" });
       timer = setDuration(db, id, duration_sec, now());
