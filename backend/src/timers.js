@@ -8,13 +8,13 @@ export function listTimers(db, operatorId) {
   ).all(operatorId);
 }
 
-export function createTimer(db, { operatorId, ticketUrl, ticketLabel, durationSec, note }, now) {
+export function createTimer(db, { operatorId, ticketUrl, ticketLabel, durationSec, note, autoopen }, now) {
   const endTs = now + durationSec;
   const info = db.prepare(`
     INSERT INTO timers
-      (operator_id, ticket_url, ticket_label, duration_sec, end_ts, state, paused_remaining_sec, created_ts, note, acked)
-    VALUES (?, ?, ?, ?, ?, 'running', NULL, ?, ?, 0)
-  `).run(operatorId, ticketUrl, ticketLabel, durationSec, endTs, now, note || "");
+      (operator_id, ticket_url, ticket_label, duration_sec, end_ts, state, paused_remaining_sec, created_ts, note, acked, autoopen)
+    VALUES (?, ?, ?, ?, ?, 'running', NULL, ?, ?, 0, ?)
+  `).run(operatorId, ticketUrl, ticketLabel, durationSec, endTs, now, note || "", autoopen ? 1 : 0);
   return getTimer(db, info.lastInsertRowid);
 }
 

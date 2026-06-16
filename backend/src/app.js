@@ -35,13 +35,13 @@ export function createApp({ db, secret, hdeOrigin, publicDir, now = () => Math.f
   });
 
   app.post("/timers", (req, res) => {
-    const { operator_id, ticket_url, ticket_label, duration_sec, note } = req.body || {};
+    const { operator_id, ticket_url, ticket_label, duration_sec, note, autoopen } = req.body || {};
     if (!operator_id || !ticket_url || !Number.isInteger(duration_sec) || duration_sec <= 0) {
       return res.status(400).json({ error: "invalid body" });
     }
     const timer = createTimer(db, {
       operatorId: canonOp(operator_id), ticketUrl: ticket_url,
-      ticketLabel: ticket_label || ticket_url, durationSec: duration_sec, note,
+      ticketLabel: ticket_label || ticket_url, durationSec: duration_sec, note, autoopen,
     }, now());
     res.status(201).json({ now: now(), timer });
   });

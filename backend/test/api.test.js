@@ -43,10 +43,11 @@ test("operator_id is canonicalized: created as 98.0 / 98 is found by op=98", asy
 test("POST note + PATCH set/ack/note", async () => {
   const ctx = appWithClock(1000);
   const created = await auth(request(ctx.app).post("/timers"))
-    .send({ operator_id: "1", ticket_url: "u", ticket_label: "a", duration_sec: 60, note: "hi" }).expect(201);
+    .send({ operator_id: "1", ticket_url: "u", ticket_label: "a", duration_sec: 60, note: "hi", autoopen: 1 }).expect(201);
   const id = created.body.timer.id;
   assert.equal(created.body.timer.note, "hi");
   assert.equal(created.body.timer.acked, 0);
+  assert.equal(created.body.timer.autoopen, 1);
 
   ctx.setNow(2000);
   let r = await auth(request(ctx.app).patch(`/timers/${id}`)).send({ action: "set", duration_sec: 600 }).expect(200);

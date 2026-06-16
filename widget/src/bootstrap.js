@@ -23,6 +23,8 @@ const STYLE = `
 .htw-row{display:flex;gap:4px;margin-bottom:8px;align-items:center;flex-wrap:wrap}
 .htw-min-in{width:60px;padding:3px}
 .htw-add{background:#23869b;color:#fff;border:none;border-radius:4px;padding:3px 9px;cursor:pointer;font-size:14px}
+.htw-auto{display:flex;align-items:center;gap:5px;font-size:11px;color:#555;margin-bottom:8px;cursor:pointer}
+.htw-auto input{margin:0}
 .htw-group{font-size:11px;font-weight:bold;color:#888;text-transform:uppercase;margin:6px 0 3px}
 .htw-card{display:flex;flex-direction:column;gap:3px;padding:6px;margin-bottom:6px;background:#f6f6f6;border-radius:4px}
 .htw-row1{display:flex;align-items:center;gap:6px}

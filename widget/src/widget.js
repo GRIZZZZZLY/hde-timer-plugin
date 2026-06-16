@@ -6,7 +6,8 @@ const LS_KEY = "htw-geom";
 
 export function mountWidget(root, api, cfg) {
   let timers = [];
-  const fired = new Set();
+  const fired = new Set();   // id, по которым уже было оповещение
+  const opened = new Set();  // id, по которым уже было авто-открытие
   let audioCtx = null;
   let badgeHost; // кэш узла иконки плагина для бейджа (undefined = ещё не искали)
 
@@ -29,12 +30,14 @@ export function mountWidget(root, api, cfg) {
         <input class="htw-min-in" type="number" min="1" placeholder="мин" />
         <button class="htw-add" title="добавить">+</button>
       </div>
+      <label class="htw-auto"><input type="checkbox" class="htw-auto-in" /> открывать тикет за 1 мин до конца</label>
       <div class="htw-list"></div>
     </div>`;
 
   const $ = (s) => root.querySelector(s);
   const listEl = $(".htw-list");
   const minIn = $(".htw-min-in");
+  const autoIn = $(".htw-auto-in");
   const ticketEl = $(".htw-ticket");
   const summaryEl = $(".htw-summary");
 
@@ -67,7 +70,7 @@ export function mountWidget(root, api, cfg) {
       if (!pwin.confirm(`Таймер на «${existing.ticket_label}» уже есть. Продлить на новое время?`)) return;
       await api.action(existing.id, "set", { duration_sec: durationSec });
     } else {
-      await api.create({ operator_id: cfg.operatorId, ticket_url: t.url, ticket_label: t.label, duration_sec: durationSec });
+      await api.create({ operator_id: cfg.operatorId, ticket_url: t.url, ticket_label: t.label, duration_sec: durationSec, autoopen: autoIn.checked ? 1 : 0 });
     }
     await refresh();
   }
@@ -94,6 +97,7 @@ export function mountWidget(root, api, cfg) {
       await api.action(id, card.dataset.state === "paused" ? "resume" : "pause");
     } else if (act === "reset") {
       fired.delete(id);
+      opened.delete(id);
       await api.action(id, "reset");
     } else if (act === "del") {
       await api.remove(id);
@@ -115,7 +119,7 @@ export function mountWidget(root, api, cfg) {
     const running = rows.filter((x) => x.t.state === "running" && x.rem > 0).sort((a, b) => a.rem - b.rem);
     const paused = rows.filter((x) => x.t.state === "paused").sort((a, b) => a.rem - b.rem);
     const html = group("Просрочено", overdue) + group("Идёт", running) + group("На паузе", paused);
-    listEl.innerHTML = html || `<div class="htw-empty">Откройте тикет → 10/15/30 мин</div>`;
+    listEl.innerHTML = html;
     // сводка в шапке — видна и когда виджет свёрнут
     const s = [];
     if (overdue.length) s.push(`<span style="color:${COLORS.red}">●${overdue.length}</span>`);
@@ -154,7 +158,14 @@ export function mountWidget(root, api, cfg) {
     const now = api.serverNow();
     for (const t of timers) {
       if (t.state !== "running") continue;
-      if (remainingOf(t, now) <= 0 && !fired.has(t.id) && !t.acked) { fired.add(t.id); notify(t); }
+      const rem = remainingOf(t, now);
+      if (rem <= 0 && !fired.has(t.id) && !t.acked) { fired.add(t.id); notify(t); }
+      // авто-открытие: за 1 мин до конца, один раз, если тикет не открыт на экране
+      if (t.autoopen && rem > 0 && rem <= 60 && !opened.has(t.id)) {
+        opened.add(t.id);
+        const tid = ticketIdOf(t.ticket_url);
+        if (tid && tid !== ticketIdOf(pwin.location.href)) pwin.location.href = t.ticket_url;
+      }
     }
     render();
   }
@@ -218,6 +229,11 @@ export function mountWidget(root, api, cfg) {
 }
 
 // ── helpers ──────────────────────────────────────────────────────────────
+function ticketIdOf(url) {
+  const m = /\/ticket\/(\d+)/.exec(url || "");
+  return m ? m[1] : "";
+}
+
 function subjectFromDom(doc, sel) {
   const ownText = (el) => {
     let s = "";
