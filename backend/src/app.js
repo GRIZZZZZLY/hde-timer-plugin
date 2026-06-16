@@ -1,0 +1,56 @@
+import express from "express";
+import cors from "cors";
+import { listTimers, createTimer, pauseTimer, resumeTimer, resetTimer, deleteTimer } from "./timers.js";
+
+export function createApp({ db, secret, hdeOrigin, publicDir, now = () => Math.floor(Date.now() / 1000) }) {
+  const app = express();
+
+  app.use(cors({
+    origin: hdeOrigin,
+    allowedHeaders: ["Content-Type", "X-Plugin-Secret"],
+    methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+  }));
+
+  if (publicDir) app.use(express.static(publicDir)); // /widget.js served unauthenticated
+
+  app.use(express.json());
+
+  app.use((req, res, next) => {
+    if (req.get("X-Plugin-Secret") !== secret) return res.status(401).json({ error: "unauthorized" });
+    next();
+  });
+
+  app.get("/timers", (req, res) => {
+    const op = req.query.op;
+    if (!op) return res.status(400).json({ error: "op required" });
+    res.json({ now: now(), timers: listTimers(db, op) });
+  });
+
+  app.post("/timers", (req, res) => {
+    const { operator_id, ticket_url, ticket_label, duration_sec } = req.body || {};
+    if (!operator_id || !ticket_url || !Number.isInteger(duration_sec) || duration_sec <= 0) {
+      return res.status(400).json({ error: "invalid body" });
+    }
+    const timer = createTimer(db, {
+      operatorId: operator_id, ticketUrl: ticket_url,
+      ticketLabel: ticket_label || ticket_url, durationSec: duration_sec,
+    }, now());
+    res.status(201).json({ now: now(), timer });
+  });
+
+  app.patch("/timers/:id", (req, res) => {
+    const id = Number(req.params.id);
+    const fn = { pause: pauseTimer, resume: resumeTimer, reset: resetTimer }[req.body?.action];
+    if (!fn) return res.status(400).json({ error: "invalid action" });
+    const timer = fn(db, id, now());
+    if (!timer) return res.status(404).json({ error: "not found" });
+    res.json({ now: now(), timer });
+  });
+
+  app.delete("/timers/:id", (req, res) => {
+    deleteTimer(db, Number(req.params.id));
+    res.json({ now: now(), ok: true });
+  });
+
+  return app;
+}

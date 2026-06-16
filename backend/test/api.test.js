@@ -1,0 +1,96 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import request from "supertest";
+import { openDb } from "../src/db.js";
+import { createApp } from "../src/app.js";
+
+const SECRET = "test-secret";
+
+function appWithClock(start = 1000) {
+  let t = start;
+  const db = openDb(":memory:");
+  const app = createApp({ db, secret: SECRET, hdeOrigin: "https://hde.test", now: () => t });
+  return { app, db, setNow: (v) => { t = v; }, tick: (d) => { t += d; } };
+}
+
+const auth = (r) => r.set("X-Plugin-Secret", SECRET);
+
+test("rejects requests without secret", async () => {
+  const { app } = appWithClock();
+  await request(app).get("/timers?op=op1").expect(401);
+});
+
+test("GET /timers requires op and returns server now", async () => {
+  const { app } = appWithClock(1000);
+  await auth(request(app).get("/timers")).expect(400);
+  const res = await auth(request(app).get("/timers?op=op1")).expect(200);
+  assert.equal(res.body.now, 1000);
+  assert.deepEqual(res.body.timers, []);
+});
+
+test("POST /timers creates a running timer with end_ts", async () => {
+  const { app } = appWithClock(1000);
+  const res = await auth(request(app).post("/timers"))
+    .send({ operator_id: "op1", ticket_url: "http://x/1", ticket_label: "T1", duration_sec: 600 })
+    .expect(201);
+  assert.equal(res.body.timer.end_ts, 1600);
+  assert.equal(res.body.timer.state, "running");
+});
+
+test("POST /timers validates body", async () => {
+  const { app } = appWithClock();
+  await auth(request(app).post("/timers")).send({ operator_id: "op1" }).expect(400);
+  await auth(request(app).post("/timers"))
+    .send({ operator_id: "op1", ticket_url: "u", duration_sec: 0 }).expect(400);
+});
+
+test("POST then GET isolates by operator", async () => {
+  const { app } = appWithClock(1000);
+  await auth(request(app).post("/timers"))
+    .send({ operator_id: "op1", ticket_url: "u", ticket_label: "a", duration_sec: 60 }).expect(201);
+  const r2 = await auth(request(app).get("/timers?op=op2")).expect(200);
+  assert.equal(r2.body.timers.length, 0);
+  const r1 = await auth(request(app).get("/timers?op=op1")).expect(200);
+  assert.equal(r1.body.timers.length, 1);
+});
+
+async function createOne(app, start) {
+  const res = await auth(request(app).post("/timers"))
+    .send({ operator_id: "op1", ticket_url: "u", ticket_label: "a", duration_sec: 600 })
+    .expect(201);
+  return res.body.timer.id;
+}
+
+test("PATCH pause/resume/reset transitions", async () => {
+  const ctx = appWithClock(1000);
+  const id = await createOne(ctx.app, 1000);
+
+  ctx.setNow(1100);
+  let r = await auth(request(ctx.app).patch(`/timers/${id}`)).send({ action: "pause" }).expect(200);
+  assert.equal(r.body.timer.state, "paused");
+  assert.equal(r.body.timer.paused_remaining_sec, 500);
+
+  ctx.setNow(5000);
+  r = await auth(request(ctx.app).patch(`/timers/${id}`)).send({ action: "resume" }).expect(200);
+  assert.equal(r.body.timer.end_ts, 5500);
+
+  ctx.setNow(9000);
+  r = await auth(request(ctx.app).patch(`/timers/${id}`)).send({ action: "reset" }).expect(200);
+  assert.equal(r.body.timer.end_ts, 9600);
+});
+
+test("PATCH invalid action -> 400, missing id -> 404", async () => {
+  const ctx = appWithClock(1000);
+  const id = await createOne(ctx.app, 1000);
+  await auth(request(ctx.app).patch(`/timers/${id}`)).send({ action: "nope" }).expect(400);
+  await auth(request(ctx.app).patch(`/timers/999999`)).send({ action: "pause" }).expect(404);
+});
+
+test("DELETE removes timer and is idempotent", async () => {
+  const ctx = appWithClock(1000);
+  const id = await createOne(ctx.app, 1000);
+  await auth(request(ctx.app).delete(`/timers/${id}`)).expect(200);
+  const r = await auth(request(ctx.app).get("/timers?op=op1")).expect(200);
+  assert.equal(r.body.timers.length, 0);
+  await auth(request(ctx.app).delete(`/timers/${id}`)).expect(200); // idempotent
+});
