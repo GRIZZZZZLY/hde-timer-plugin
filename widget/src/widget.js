@@ -37,10 +37,11 @@ export function mountWidget(root, api, cfg) {
     <div class="htw-head">
       <span class="htw-title">⏱ Таймеры <span class="htw-summary"></span></span>
       <span class="htw-head-btns">
-        <span class="htw-help" title="${escapeAttr(HELP)}">?</span>
+        <span class="htw-help" title="справка">?</span>
         <span class="htw-min" title="свернуть/развернуть">_</span>
       </span>
     </div>
+    <div class="htw-helpbox"></div>
     <div class="htw-body">
       <div class="htw-ticket"></div>
       <div class="htw-quick">
@@ -76,6 +77,9 @@ export function mountWidget(root, api, cfg) {
   lastUrl = pwin.location.href;
 
   $(".htw-min").addEventListener("click", () => root.classList.toggle("htw-collapsed"));
+  const helpBox = $(".htw-helpbox");
+  helpBox.innerHTML = escapeHtml(HELP).replace(/\n/g, "<br>");
+  $(".htw-help").addEventListener("click", () => helpBox.classList.toggle("htw-open"));
   if (floating) { enableDrag(root, $(".htw-head")); observeResize(root); }
 
   // ── создание / продление ────────────────────────────────────────────────
