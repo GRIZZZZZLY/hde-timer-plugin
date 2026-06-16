@@ -1,10 +1,17 @@
 import express from "express";
 import cors from "cors";
-import { listTimers, createTimer, pauseTimer, resumeTimer, resetTimer, setDuration, ackTimer, setNote, setAutoopen, deleteTimer } from "./timers.js";
+import { listTimers, createTimer, pauseTimer, resumeTimer, resetTimer, setDuration, ackTimer, setNote, setAutoopen, deleteTimer, getTimer, logEvent, reportRows, ticketIdFromUrl } from "./timers.js";
 
 // Канонизируем operator_id: клиент/драйвер может прислать число 98 (node:sqlite пишет
 // его в TEXT-колонку как "98.0") или строку. Срезаем дробный хвост, чтобы запись и
 // чтение всегда совпадали по одному ключу.
+function sinceFor(period, now) {
+  if (period === "week") return now - 7 * 86400;
+  if (period === "month") return now - 30 * 86400;
+  if (period === "today") { const d = new Date(now * 1000); d.setHours(0, 0, 0, 0); return Math.floor(d.getTime() / 1000); }
+  return 0; // all
+}
+
 function canonOp(x) {
   if (x == null) return x;
   return String(x).trim().replace(/\.0+$/, "");
@@ -43,6 +50,10 @@ export function createApp({ db, secret, hdeOrigin, publicDir, now = () => Math.f
       operatorId: canonOp(operator_id), ticketUrl: ticket_url,
       ticketLabel: ticket_label || ticket_url, durationSec: duration_sec, note, autoopen,
     }, now());
+    logEvent(db, {
+      operatorId: canonOp(operator_id), operatorName: req.body.operator_name,
+      ticketId: ticketIdFromUrl(ticket_url), type: "created",
+    }, now());
     res.status(201).json({ now: now(), timer });
   });
 
@@ -67,8 +78,21 @@ export function createApp({ db, secret, hdeOrigin, publicDir, now = () => Math.f
   });
 
   app.delete("/timers/:id", (req, res) => {
-    deleteTimer(db, Number(req.params.id));
+    const id = Number(req.params.id);
+    const t = getTimer(db, id);
+    if (t && t.expired_logged === 0 && (t.state === "paused" || (t.end_ts != null && t.end_ts > now()))) {
+      logEvent(db, {
+        operatorId: t.operator_id, operatorName: "",
+        ticketId: ticketIdFromUrl(t.ticket_url), type: "in_time",
+      }, now());
+    }
+    deleteTimer(db, id);
     res.json({ now: now(), ok: true });
+  });
+
+  app.get("/report", (req, res) => {
+    const since = sinceFor(req.query.period, now());
+    res.json({ now: now(), since, period: req.query.period || "all", rows: reportRows(db, since) });
   });
 
   return app;

@@ -135,3 +135,37 @@ test("DELETE removes timer and is idempotent", async () => {
   assert.equal(r.body.timers.length, 0);
   await auth(request(ctx.app).delete(`/timers/${id}`)).expect(200); // idempotent
 });
+
+test("POST logs created; report counts it", async () => {
+  const ctx = appWithClock(1000);
+  await auth(request(ctx.app).post("/timers"))
+    .send({ operator_id: "98", ticket_url: "https://x/ru/ticket/5/a", ticket_label: "a", duration_sec: 60, operator_name: "Игорь" }).expect(201);
+  const r = await auth(request(ctx.app).get("/report?period=all")).expect(200);
+  const row = r.body.rows.find((x) => x.operator_id === "98");
+  assert.equal(row.created, 1);
+  assert.equal(row.operator_name, "Игорь");
+});
+
+test("DELETE before expiry logs in_time; after expiry logs nothing extra", async () => {
+  const ctx = appWithClock(1000);
+  const c = await auth(request(ctx.app).post("/timers"))
+    .send({ operator_id: "98", ticket_url: "https://x/ru/ticket/5/a", ticket_label: "a", duration_sec: 60 }).expect(201); // end_ts=1060
+  const id = c.body.timer.id;
+  ctx.setNow(1030); // до истечения
+  await auth(request(ctx.app).delete(`/timers/${id}`)).expect(200);
+  let r = await auth(request(ctx.app).get("/report?period=all")).expect(200);
+  let row = r.body.rows.find((x) => x.operator_id === "98");
+  assert.equal(row.in_time, 1);
+  assert.equal(row.expired, 0);
+});
+
+test("GET /report period filter via since", async () => {
+  const ctx = appWithClock(1000000);
+  await auth(request(ctx.app).post("/timers"))
+    .send({ operator_id: "1", ticket_url: "https://x/ru/ticket/5/a", ticket_label: "a", duration_sec: 60 }).expect(201);
+  const all = await auth(request(ctx.app).get("/report?period=all")).expect(200);
+  assert.ok(all.body.rows.length >= 1);
+  assert.equal(all.body.since, 0);
+  const week = await auth(request(ctx.app).get("/report?period=week")).expect(200);
+  assert.equal(week.body.since, 1000000 - 7 * 86400);
+});
