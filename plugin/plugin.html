@@ -1,0 +1,33 @@
+<!-- Вставить это в админку HDE: Плагин типа "Глобально", раздел "Содержание плагина HTML/JS".
+     Серверная переменная: PLUGIN_SECRET (общий секрет бэкенда).
+     Клиентская переменная: API_BASE (напр. https://your-vps:3000). -->
+<script>
+  HDE.on("ready", () => {
+    const state = HDE.getState();
+    // ВАЖНО: путь к id оператора подтверждается спайком (Task 0). По умолчанию:
+    const operatorId = String((state.user && state.user.id) || "");
+    if (!operatorId) { console.warn("[hde-timer] operatorId not found in getState"); return; }
+
+    const cfg = {
+      operatorId,
+      secret: "{{PLUGIN_SECRET}}",
+      apiBase: HDE.vars.API_BASE,
+      currentUrl: window.parent.location.href,
+      notify: true
+    };
+
+    const pdoc = window.parent.document;
+    pdoc.defaultView.__HDE_TIMER_CFG__ = cfg;
+
+    const existing = pdoc.getElementById("htw-loader");
+    if (existing) {
+      // скрипт уже загружен (SPA-навигация) — просто обновить конфиг и перемонтировать
+      if (pdoc.defaultView.__HDE_TIMER_REBOOT__) pdoc.defaultView.__HDE_TIMER_REBOOT__(cfg);
+      return;
+    }
+    const s = pdoc.createElement("script");
+    s.id = "htw-loader";
+    s.src = cfg.apiBase + "/widget.js";
+    pdoc.body.appendChild(s);
+  });
+</script>
