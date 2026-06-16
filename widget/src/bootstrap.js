@@ -2,9 +2,10 @@ import { makeApi } from "./api.js";
 import { mountWidget } from "./widget.js";
 
 const STYLE = `
-.htw-root{position:fixed;bottom:16px;right:16px;width:300px;z-index:99999;background:#fff;
-  border:1px solid #ccc;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.2);font:13px sans-serif;color:#222;
-  resize:both;overflow:auto;min-width:240px;min-height:120px;max-width:90vw;max-height:90vh}
+.htw-root{background:#fff;border:1px solid #ccc;border-radius:8px;font:13px sans-serif;color:#222}
+.htw-root.htw-floating{position:fixed;bottom:16px;right:16px;width:300px;z-index:99999;
+  box-shadow:0 4px 16px rgba(0,0,0,.2);resize:both;overflow:auto;min-width:240px;min-height:120px;max-width:90vw;max-height:90vh}
+.htw-root.htw-docked{position:static;width:auto;margin:8px 0;overflow:visible}
 .htw-head{background:#23869b;color:#fff;padding:6px 10px;border-radius:8px 8px 0 0;display:flex;justify-content:space-between;align-items:center;user-select:none}
 .htw-head .htw-title{font-weight:bold}
 .htw-head .htw-min{font-size:16px;cursor:pointer;line-height:1;padding:0 4px}
@@ -32,22 +33,49 @@ const STYLE = `
 @keyframes htw-blink{50%{background:#ffd6d6}}
 `;
 
-export function boot(parentWin, cfg) {
-  const pdoc = parentWin.document;
-  if (pdoc.getElementById("htw-root")) {
-    parentWin.__HDE_TIMER_TEARDOWN__ && parentWin.__HDE_TIMER_TEARDOWN__(); // re-mount fresh
-  }
+function ensureStyle(pdoc) {
   if (!pdoc.getElementById("htw-style")) {
     const st = pdoc.createElement("style");
     st.id = "htw-style"; st.textContent = STYLE;
     pdoc.head.appendChild(st);
   }
-  let root = pdoc.getElementById("htw-root");
-  if (!root) {
-    root = pdoc.createElement("div");
-    root.id = "htw-root"; root.className = "htw-root";
-    pdoc.body.appendChild(root);
+}
+
+// Точка монтирования в сайдбаре: явный селектор (MOUNT_SEL) или эвристика по заголовку "Метки".
+function resolveMount(pdoc, cfg) {
+  if (cfg.mountSelector) {
+    const el = pdoc.querySelector(cfg.mountSelector);
+    if (el) return el;
   }
+  const nodes = pdoc.querySelectorAll("div,span,h1,h2,h3,h4,h5,a,p,b");
+  for (const e of nodes) {
+    if (e.children.length <= 1 && (e.textContent || "").trim().toLowerCase() === "метки") {
+      return e.parentElement || e;
+    }
+  }
+  return null;
+}
+
+export function boot(parentWin, cfg) {
+  const pdoc = parentWin.document;
+  ensureStyle(pdoc);
+  if (parentWin.__HDE_TIMER_TEARDOWN__) { try { parentWin.__HDE_TIMER_TEARDOWN__(); } catch (_) {} }
+  const old = pdoc.getElementById("htw-root");
+  if (old) old.remove();
+
+  const root = pdoc.createElement("div");
+  root.id = "htw-root";
+  const mountParent = resolveMount(pdoc, cfg);
+  root.className = mountParent ? "htw-root htw-docked" : "htw-root htw-floating";
+
+  // Переустановка: HDE-сайдбар (SPA) может перерисоваться и выкинуть наш узел.
+  cfg.reattach = () => {
+    if (root.isConnected) return;
+    if (mountParent && mountParent.isConnected) mountParent.appendChild(root);
+    else { root.className = "htw-root htw-floating"; pdoc.body.appendChild(root); }
+  };
+  cfg.reattach();
+
   const api = makeApi(cfg.apiBase, cfg.authId);
   parentWin.__HDE_TIMER_TEARDOWN__ = mountWidget(root, api, cfg);
 }

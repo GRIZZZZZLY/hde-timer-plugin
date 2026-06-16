@@ -9,7 +9,8 @@ export function mountWidget(root, api, cfg) {
   const fired = new Set();
   let audioCtx = null;
 
-  applyGeom(root);
+  const floating = root.classList.contains("htw-floating");
+  if (floating) applyGeom(root);
   const pwin = root.ownerDocument.defaultView; // окно родительской страницы HDE (живое)
   let lastUrl = "";
 
@@ -51,8 +52,7 @@ export function mountWidget(root, api, cfg) {
 
   $(".htw-min").addEventListener("click", () => root.classList.toggle("htw-collapsed"));
 
-  enableDrag(root, $(".htw-head"));
-  observeResize(root);
+  if (floating) { enableDrag(root, $(".htw-head")); observeResize(root); }
 
   async function add(minutes) {
     const t = readTicket();
@@ -112,6 +112,7 @@ export function mountWidget(root, api, cfg) {
   }
 
   function tick() {
+    if (cfg.reattach) cfg.reattach(); // вернуть виджет в сайдбар, если SPA его выкинул
     if (pwin.location.href !== lastUrl) { lastUrl = pwin.location.href; renderHeader(); }
     const now = api.serverNow();
     for (const t of timers) {
