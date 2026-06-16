@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { openDb } from "../src/db.js";
 import { createTimer, getTimer, listTimers } from "../src/timers.js";
 import { pauseTimer, resumeTimer, resetTimer, deleteTimer } from "../src/timers.js";
+import { logEvent, scanExpired, reportRows, ticketIdFromUrl } from "../src/timers.js";
 
 function freshDb() { return openDb(":memory:"); }
 
@@ -79,4 +80,57 @@ test("mutators return null for missing id", () => {
   assert.equal(pauseTimer(db, 999, 1), null);
   assert.equal(resumeTimer(db, 999, 1), null);
   assert.equal(resetTimer(db, 999, 1), null);
+});
+
+test("ticketIdFromUrl extracts id", () => {
+  assert.equal(ticketIdFromUrl("https://x/ru/ticket/175228/foo"), "175228");
+  assert.equal(ticketIdFromUrl("https://x/ru/ticket/list"), "");
+  assert.equal(ticketIdFromUrl(""), "");
+});
+
+test("scanExpired logs expired once and sets flag", () => {
+  const db = freshDb();
+  createTimer(db, { operatorId: "1", ticketUrl: "https://x/ru/ticket/5/a", ticketLabel: "a", durationSec: 100 }, 1000); // end_ts=1100
+  assert.equal(scanExpired(db, 1050), 0); // ещё не истёк
+  assert.equal(scanExpired(db, 1200), 1); // истёк -> 1 событие
+  assert.equal(scanExpired(db, 1300), 0); // повторно не дублирует
+  const ev = db.prepare("SELECT type, ticket_id FROM events").all();
+  assert.equal(ev.length, 1);
+  assert.equal(ev[0].type, "expired");
+  assert.equal(ev[0].ticket_id, "5");
+});
+
+test("resetTimer clears expired_logged so it can expire again", () => {
+  const db = freshDb();
+  const t = createTimer(db, { operatorId: "1", ticketUrl: "u", ticketLabel: "a", durationSec: 100 }, 1000);
+  scanExpired(db, 1200);
+  resetTimer(db, t.id, 5000); // end_ts=5100, flag сброшен
+  assert.equal(scanExpired(db, 5200), 1);
+});
+
+test("reportRows aggregates per operator and keeps latest non-empty name", () => {
+  const db = freshDb();
+  logEvent(db, { operatorId: "1", operatorName: "", ticketId: "5", type: "created" }, 100);
+  logEvent(db, { operatorId: "1", operatorName: "Игорь", ticketId: "6", type: "created" }, 200);
+  logEvent(db, { operatorId: "1", operatorName: "", ticketId: "5", type: "expired" }, 300);
+  logEvent(db, { operatorId: "2", operatorName: "Аня", ticketId: "7", type: "created" }, 150);
+  logEvent(db, { operatorId: "2", operatorName: "Аня", ticketId: "7", type: "in_time" }, 160);
+
+  const all = reportRows(db, 0);
+  assert.equal(all.length, 2);
+  const op1 = all.find((r) => r.operator_id === "1");
+  assert.equal(op1.created, 2);
+  assert.equal(op1.expired, 1);
+  assert.equal(op1.in_time, 0);
+  assert.equal(op1.operator_name, "Игорь");
+  const op2 = all.find((r) => r.operator_id === "2");
+  assert.equal(op2.created, 1);
+  assert.equal(op2.in_time, 1);
+
+  // фильтр периода: since=160 отсекает события с ts<160.
+  // op1 created на ts=100 и 200 → остаётся одно (200); expired ts=300 остаётся.
+  const recent = reportRows(db, 160);
+  const r1 = recent.find((r) => r.operator_id === "1");
+  assert.equal(r1.created, 1);
+  assert.equal(r1.expired, 1);
 });

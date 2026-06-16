@@ -40,7 +40,7 @@ export function resumeTimer(db, id, now) {
 export function resetTimer(db, id, now) {
   const t = getTimer(db, id);
   if (!t) return null;
-  db.prepare("UPDATE timers SET state='running', end_ts=?, paused_remaining_sec=NULL, acked=0 WHERE id=?")
+  db.prepare("UPDATE timers SET state='running', end_ts=?, paused_remaining_sec=NULL, acked=0, expired_logged=0 WHERE id=?")
     .run(now + t.duration_sec, id);
   return getTimer(db, id);
 }
@@ -49,7 +49,7 @@ export function resetTimer(db, id, now) {
 export function setDuration(db, id, durationSec, now) {
   const t = getTimer(db, id);
   if (!t) return null;
-  db.prepare("UPDATE timers SET duration_sec=?, state='running', end_ts=?, paused_remaining_sec=NULL, acked=0 WHERE id=?")
+  db.prepare("UPDATE timers SET duration_sec=?, state='running', end_ts=?, paused_remaining_sec=NULL, acked=0, expired_logged=0 WHERE id=?")
     .run(durationSec, now + durationSec, id);
   return getTimer(db, id);
 }
@@ -78,4 +78,40 @@ export function setAutoopen(db, id, autoopen) {
 export function deleteTimer(db, id) {
   db.prepare("DELETE FROM timers WHERE id = ?").run(id);
   return true;
+}
+
+export function ticketIdFromUrl(url) {
+  const m = /\/ticket\/(\d+)/.exec(url || "");
+  return m ? m[1] : "";
+}
+
+export function logEvent(db, { operatorId, operatorName, ticketId, type }, now) {
+  db.prepare("INSERT INTO events (operator_id, operator_name, ticket_id, type, ts) VALUES (?,?,?,?,?)")
+    .run(operatorId, operatorName || "", ticketId || "", type, now);
+}
+
+export function scanExpired(db, now) {
+  const rows = db.prepare(
+    "SELECT id, operator_id, ticket_url FROM timers WHERE state='running' AND end_ts IS NOT NULL AND end_ts <= ? AND expired_logged=0"
+  ).all(now);
+  const mark = db.prepare("UPDATE timers SET expired_logged=1 WHERE id=?");
+  for (const t of rows) {
+    logEvent(db, { operatorId: t.operator_id, operatorName: "", ticketId: ticketIdFromUrl(t.ticket_url), type: "expired" }, now);
+    mark.run(t.id);
+  }
+  return rows.length;
+}
+
+export function reportRows(db, since) {
+  const ev = db.prepare("SELECT operator_id, operator_name, type, ts FROM events WHERE ts >= ?").all(since);
+  const map = new Map();
+  for (const e of ev) {
+    let r = map.get(e.operator_id);
+    if (!r) { r = { operator_id: e.operator_id, operator_name: "", _nameTs: -1, created: 0, expired: 0, in_time: 0 }; map.set(e.operator_id, r); }
+    if (e.type === "created") r.created++;
+    else if (e.type === "expired") r.expired++;
+    else if (e.type === "in_time") r.in_time++;
+    if (e.operator_name && e.ts > r._nameTs) { r.operator_name = e.operator_name; r._nameTs = e.ts; }
+  }
+  return [...map.values()].map(({ _nameTs, ...r }) => r).sort((a, b) => b.created - a.created);
 }
