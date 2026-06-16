@@ -1,0 +1,79 @@
+const PERIODS = [
+  { key: "today", label: "Сегодня" },
+  { key: "week", label: "Неделя" },
+  { key: "month", label: "Месяц" },
+  { key: "all", label: "Всё" },
+];
+
+const STYLE = `
+.htw-rep{font:13px sans-serif;color:#222;padding:12px;max-width:640px}
+.htw-rep h2{font-size:16px;margin:0 0 10px}
+.htw-rep-bar{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+.htw-rep-bar button{border:1px solid #23869b;background:#fff;color:#23869b;border-radius:4px;padding:4px 10px;cursor:pointer}
+.htw-rep-bar button.htw-rep-on{background:#23869b;color:#fff}
+.htw-rep table{border-collapse:collapse;width:100%}
+.htw-rep th,.htw-rep td{border:1px solid #e0e0e0;padding:5px 8px;text-align:left}
+.htw-rep th{background:#f3f7f8}
+.htw-rep td.num,.htw-rep th.num{text-align:right;font-variant-numeric:tabular-nums}
+.htw-rep .htw-rep-exp{color:#c62828;font-weight:bold}
+.htw-rep-empty{color:#999;padding:10px 0}
+`;
+
+export function mountReport(body, api, cfg) {
+  const doc = body.ownerDocument;
+  if (!doc.getElementById("htw-rep-style")) {
+    const st = doc.createElement("style");
+    st.id = "htw-rep-style"; st.textContent = STYLE;
+    doc.head.appendChild(st);
+  }
+  let period = "today";
+
+  const root = doc.createElement("div");
+  root.className = "htw-rep";
+  root.innerHTML = `
+    <h2>⏱ Отчёт по таймерам</h2>
+    <div class="htw-rep-bar">
+      ${PERIODS.map((p) => `<button data-p="${p.key}">${p.label}</button>`).join("")}
+      <button class="htw-rep-refresh" title="обновить">⟳</button>
+    </div>
+    <div class="htw-rep-table"></div>`;
+  body.innerHTML = "";
+  body.appendChild(root);
+
+  const tableEl = root.querySelector(".htw-rep-table");
+
+  function markActive() {
+    root.querySelectorAll(".htw-rep-bar button[data-p]").forEach((b) =>
+      b.classList.toggle("htw-rep-on", b.dataset.p === period));
+  }
+
+  async function load() {
+    markActive();
+    tableEl.innerHTML = "<div class='htw-rep-empty'>Загрузка…</div>";
+    let res;
+    try { res = await api.report(period); } catch (_) { res = null; }
+    const rows = (res && res.rows) || [];
+    if (!rows.length) { tableEl.innerHTML = "<div class='htw-rep-empty'>Нет данных за период</div>"; return; }
+    tableEl.innerHTML = `
+      <table>
+        <thead><tr><th>Оператор</th><th class="num">Создано</th><th class="num">Просрочено</th><th class="num">Вовремя</th></tr></thead>
+        <tbody>${rows.map((r) => `
+          <tr>
+            <td>${escapeHtml(r.operator_name || ("Оператор " + r.operator_id))}</td>
+            <td class="num">${r.created}</td>
+            <td class="num htw-rep-exp">${r.expired}</td>
+            <td class="num">${r.in_time}</td>
+          </tr>`).join("")}</tbody>
+      </table>`;
+  }
+
+  root.querySelectorAll(".htw-rep-bar button[data-p]").forEach((b) =>
+    b.addEventListener("click", () => { period = b.dataset.p; load(); }));
+  root.querySelector(".htw-rep-refresh").addEventListener("click", load);
+
+  load();
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
