@@ -77,14 +77,15 @@ export function boot(parentWin, cfg) {
 
   const root = pdoc.createElement("div");
   root.id = "htw-root";
-  const mountParent = resolveMount(pdoc, cfg);
-  root.className = mountParent ? "htw-root htw-docked" : "htw-root htw-floating";
+  root.className = "htw-root htw-docked";
 
-  // Переустановка: HDE-сайдбар (SPA) может перерисоваться и выкинуть наш узел.
+  // Переустановка: HDE-сайдбар (SPA) перерисовывается и выкидывает наш узел.
+  // Каждый раз ищем АКТУАЛЬНЫЙ блок сайдбара заново. Нет блока — не показываем
+  // (раньше падали в плавающий угол — отсюда "съезжает").
   cfg.reattach = () => {
     if (root.isConnected) return;
-    if (mountParent && mountParent.isConnected) mountParent.appendChild(root);
-    else { root.className = "htw-root htw-floating"; pdoc.body.appendChild(root); }
+    const parent = resolveMount(pdoc, cfg);
+    if (parent) parent.appendChild(root);
   };
   cfg.reattach();
 
