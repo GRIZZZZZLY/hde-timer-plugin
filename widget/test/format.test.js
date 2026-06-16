@@ -1,0 +1,33 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { parseHHMM, formatHMS, colorFor, remainingOf } from "../src/format.js";
+
+test("parseHHMM parses HH:MM to seconds, rejects junk", () => {
+  assert.equal(parseHHMM("00:30"), 1800);
+  assert.equal(parseHHMM("1:05"), 3900);
+  assert.equal(parseHHMM("10:00"), 36000);
+  assert.equal(parseHHMM("00:00"), null);   // zero not allowed
+  assert.equal(parseHHMM("00:60"), null);   // minutes overflow
+  assert.equal(parseHHMM("abc"), null);
+  assert.equal(parseHHMM(""), null);
+});
+
+test("formatHMS renders HH:MM:SS, negative prefixed with -", () => {
+  assert.equal(formatHMS(0), "00:00:00");
+  assert.equal(formatHMS(65), "00:01:05");
+  assert.equal(formatHMS(3661), "01:01:01");
+  assert.equal(formatHMS(-90), "-00:01:30");
+});
+
+test("colorFor: >5min green, 5..0min yellow, <=0 red", () => {
+  assert.equal(colorFor(301), "green");
+  assert.equal(colorFor(300), "yellow"); // exactly 5 min
+  assert.equal(colorFor(1), "yellow");
+  assert.equal(colorFor(0), "red");
+  assert.equal(colorFor(-30), "red");
+});
+
+test("remainingOf: running uses end_ts-now, paused uses frozen value", () => {
+  assert.equal(remainingOf({ state: "running", end_ts: 1600 }, 1000), 600);
+  assert.equal(remainingOf({ state: "paused", paused_remaining_sec: 500 }, 9999), 500);
+});
