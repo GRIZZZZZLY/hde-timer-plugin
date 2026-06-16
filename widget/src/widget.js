@@ -12,7 +12,7 @@ const HELP = [
   "• Группы: Просрочено / Идёт / На паузе, ближайшие сверху.",
   "",
   "Кнопки на таймере:",
-  "  ⏰ — автопереход на тикет за 1 мин до конца (вкл/выкл)",
+  "  ↪ — автопереход на тикет за 1 мин до конца (вкл/выкл)",
   "  ✓ — погасить просроченный (стоп сигнал)",
   "  ⏸/▶ — пауза/продолжить,  ⟲ — сброс,  ✕ — удалить",
   "",
@@ -172,7 +172,7 @@ export function mountWidget(root, api, cfg) {
       </div>
       <div class="htw-actions">
         ${overdue && !t.acked ? `<button data-act="ack" title="понял (погасить)">✓</button>` : ""}
-        <button data-act="open" class="${t.autoopen ? "htw-on" : ""}" title="${t.autoopen ? "автооткрытие за 1 мин: ВКЛ" : "автооткрытие за 1 мин: выкл"}">⏰</button>
+        <button data-act="open" class="${t.autoopen ? "htw-on" : ""}" title="${t.autoopen ? "автопереход за 1 мин: ВКЛ" : "автопереход за 1 мин: выкл"}">↪</button>
         <button data-act="pause" title="${t.state === "paused" ? "продолжить" : "пауза"}">${t.state === "paused" ? "▶" : "⏸"}</button>
         <button data-act="reset" title="сброс к исходному">⟲</button>
         <button data-act="del" title="удалить">✕</button>
