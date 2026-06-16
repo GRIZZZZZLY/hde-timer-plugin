@@ -1,0 +1,29 @@
+<!-- АВТОГЕНЕРАЦИЯ из widget/ (npm run build). Не редактировать вручную — правь widget/src/*. -->
+<!-- Вставить в админку HDE: плагин "Глобально" → поле "Содержание плагина HTML/JS".
+     Переменные плагина:
+       server  PLUGIN_SECRET = секрет бэкенда
+       client  API_BASE      = https://hde-bot.duckdns.org:8443/timer
+     (опц.) client AUTH_ID   = id записи "Доступы для авторизации", если HDE требует её для внешнего хоста. -->
+<script>
+/*__BUNDLE__*/
+</script>
+<script>
+HDE.on("ready", function () {
+  try {
+    var pdoc = window.parent.document;
+    var operatorId = "";
+    try {
+      var st = JSON.parse(pdoc.getElementById("menuAppInitialState").innerHTML);
+      operatorId = String((st.currentUser && st.currentUser.userId) || "");
+    } catch (e) { console.warn("[hde-timer] menuAppInitialState:", e); }
+    if (!operatorId) { console.warn("[hde-timer] operatorId not found"); return; }
+    window.__HDE_TIMER_BOOT__({
+      operatorId: operatorId,
+      apiBase: HDE.vars.API_BASE,
+      authId: HDE.vars.AUTH_ID || null,
+      currentUrl: window.parent.location.href,
+      notify: true
+    });
+  } catch (e) { console.error("[hde-timer] boot failed:", e); }
+});
+</script>

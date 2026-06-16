@@ -37,11 +37,11 @@ export function boot(parentWin, cfg) {
     root.id = "htw-root"; root.className = "htw-root";
     pdoc.body.appendChild(root);
   }
-  const api = makeApi(cfg.apiBase, cfg.secret);
+  const api = makeApi(cfg.apiBase, cfg.authId);
   parentWin.__HDE_TIMER_TEARDOWN__ = mountWidget(root, api, cfg);
 }
 
+// Плагин исполняется в iframe-контексте HDE; виджет монтируется в родительскую страницу.
 if (typeof window !== "undefined") {
-  window.__HDE_TIMER_REBOOT__ = (cfg) => boot(window, cfg);
-  if (window.__HDE_TIMER_CFG__) boot(window, window.__HDE_TIMER_CFG__);
+  window.__HDE_TIMER_BOOT__ = (cfg) => boot(window.parent, cfg);
 }

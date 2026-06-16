@@ -1,22 +1,33 @@
-export function makeApi(apiBase, secret) {
-  const headers = { "Content-Type": "application/json", "X-Plugin-Secret": secret };
-  let skew = 0; // serverNow - clientNow (seconds)
+// Networking через HDE.request — серверный прокси HDE, обходит браузерный CSP/CORS.
+// Секрет уходит серверной переменной {{PLUGIN_SECRET}} (подставляется HDE на сервере,
+// в браузер не попадает). authId опционален: id записи "Доступы для авторизации" в плагине,
+// если инсталляция HDE требует его для разрешения внешнего хоста.
+export function makeApi(apiBase, authId) {
+  let skew = 0; // serverNow - clientNow (sec)
+  const clientNow = () => Math.floor(Date.now() / 1000);
 
-  function clientNow() { return Math.floor(Date.now() / 1000); }
+  async function req({ url, method, data }) {
+    const opts = {
+      url: apiBase + url,
+      method,
+      contentType: "application/json",
+      headers: { "X-Plugin-Secret": "{{PLUGIN_SECRET}}" },
+    };
+    if (authId) opts.auth = authId;
+    if (data !== undefined) opts.data = data;
 
-  async function req(path, opts = {}) {
-    const r = await fetch(apiBase + path, { ...opts, headers });
-    if (!r.ok) throw new Error("http " + r.status);
-    const json = await r.json();
-    if (json && typeof json.now === "number") skew = json.now - clientNow();
-    return json;
+    const res = await HDE.request(opts);
+    let body = res && res.data;
+    if (typeof body === "string") { try { body = JSON.parse(body); } catch (_) {} }
+    if (body && typeof body.now === "number") skew = body.now - clientNow();
+    return body;
   }
 
   return {
-    list: (op) => req(`/timers?op=${encodeURIComponent(op)}`),
-    create: (body) => req("/timers", { method: "POST", body: JSON.stringify(body) }),
-    action: (id, action) => req(`/timers/${id}`, { method: "PATCH", body: JSON.stringify({ action }) }),
-    remove: (id) => req(`/timers/${id}`, { method: "DELETE" }),
+    list: (op) => req({ url: `/timers?op=${encodeURIComponent(op)}`, method: "GET" }),
+    create: (data) => req({ url: "/timers", method: "POST", data }),
+    action: (id, action) => req({ url: `/timers/${id}`, method: "PATCH", data: { action } }),
+    remove: (id) => req({ url: `/timers/${id}`, method: "DELETE" }),
     serverNow: () => clientNow() + skew,
   };
 }

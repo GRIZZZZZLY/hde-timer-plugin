@@ -55,7 +55,7 @@ export function mountWidget(root, api, cfg) {
 
   async function refresh() {
     const res = await api.list(cfg.operatorId);
-    timers = res.timers;
+    timers = (res && res.timers) || [];
     render();
   }
 

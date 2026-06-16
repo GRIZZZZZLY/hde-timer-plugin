@@ -2,48 +2,54 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makeApi } from "../src/api.js";
 
-function stubFetch(responses) {
+function stubHDE(responses) {
   const calls = [];
-  globalThis.fetch = async (url, opts = {}) => {
-    calls.push({ url, opts });
-    const body = responses.shift();
-    return { ok: true, status: 200, json: async () => body };
+  globalThis.HDE = {
+    request: async (opts) => { calls.push(opts); return { data: responses.shift() }; },
   };
   return calls;
 }
 
-test("list sends secret header and op query", async () => {
-  const calls = stubFetch([{ now: 5000, timers: [] }]);
-  const api = makeApi("http://b", "sek");
+test("list calls HDE.request GET with apiBase+url and secret server-var header", async () => {
+  const calls = stubHDE([{ now: 5000, timers: [] }]);
+  const api = makeApi("https://b/timer");
   const res = await api.list("op 1");
   assert.equal(res.timers.length, 0);
-  assert.match(calls[0].url, /\/timers\?op=op%201$/);
-  assert.equal(calls[0].opts.headers["X-Plugin-Secret"], "sek");
+  assert.equal(calls[0].method, "GET");
+  assert.match(calls[0].url, /^https:\/\/b\/timer\/timers\?op=op%201$/);
+  assert.equal(calls[0].headers["X-Plugin-Secret"], "{{PLUGIN_SECRET}}");
+});
+
+test("auth id is passed only when provided", async () => {
+  let calls = stubHDE([{ now: 1, timers: [] }]);
+  await makeApi("https://b/timer").list("op1");
+  assert.equal(calls[0].auth, undefined);
+
+  calls = stubHDE([{ now: 1, timers: [] }]);
+  await makeApi("https://b/timer", "myauth").list("op1");
+  assert.equal(calls[0].auth, "myauth");
 });
 
 test("serverNow applies skew from last response", async () => {
-  // server now=5000; pretend client clock ~ value via Date — assert skew math only
   const clientNow = Math.floor(Date.now() / 1000);
-  stubFetch([{ now: clientNow + 120, timers: [] }]);
-  const api = makeApi("http://b", "sek");
+  stubHDE([{ now: clientNow + 120, timers: [] }]);
+  const api = makeApi("https://b/timer");
   await api.list("op1");
-  const sn = api.serverNow();
-  assert.ok(Math.abs(sn - (clientNow + 120)) <= 1);
+  assert.ok(Math.abs(api.serverNow() - (clientNow + 120)) <= 1);
 });
 
-test("create posts JSON body", async () => {
-  const calls = stubFetch([{ now: 1, timer: { id: 7 } }]);
-  const api = makeApi("http://b", "sek");
+test("create passes data object as request body", async () => {
+  const calls = stubHDE([{ now: 1, timer: { id: 7 } }]);
+  const api = makeApi("https://b/timer");
   const res = await api.create({ operator_id: "op1", ticket_url: "u", ticket_label: "a", duration_sec: 60 });
   assert.equal(res.timer.id, 7);
-  assert.equal(calls[0].opts.method, "POST");
-  assert.deepEqual(JSON.parse(calls[0].opts.body), {
-    operator_id: "op1", ticket_url: "u", ticket_label: "a", duration_sec: 60,
-  });
+  assert.equal(calls[0].method, "POST");
+  assert.deepEqual(calls[0].data, { operator_id: "op1", ticket_url: "u", ticket_label: "a", duration_sec: 60 });
 });
 
-test("non-ok response throws", async () => {
-  globalThis.fetch = async () => ({ ok: false, status: 500, json: async () => ({}) });
-  const api = makeApi("http://b", "sek");
-  await assert.rejects(() => api.list("op1"), /http 500/);
+test("string response body is JSON-parsed", async () => {
+  stubHDE([JSON.stringify({ now: 1, timers: [{ id: 1 }] })]);
+  const api = makeApi("https://b/timer");
+  const res = await api.list("op1");
+  assert.equal(res.timers.length, 1);
 });

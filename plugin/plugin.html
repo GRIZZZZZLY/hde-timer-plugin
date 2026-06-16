@@ -1,41 +1,65 @@
-<!-- Вставить это в админку HDE: Плагин типа "Глобально", раздел "Содержание плагина HTML/JS".
-     Серверная переменная: PLUGIN_SECRET (общий секрет бэкенда).
-     Клиентская переменная: API_BASE (напр. https://your-vps:3000). -->
+<!-- АВТОГЕНЕРАЦИЯ из widget/ (npm run build). Не редактировать вручную — правь widget/src/*. -->
+<!-- Вставить в админку HDE: плагин "Глобально" → поле "Содержание плагина HTML/JS".
+     Переменные плагина:
+       server  PLUGIN_SECRET = секрет бэкенда
+       client  API_BASE      = https://hde-bot.duckdns.org:8443/timer
+     (опц.) client AUTH_ID   = id записи "Доступы для авторизации", если HDE требует её для внешнего хоста. -->
 <script>
-  HDE.on("ready", () => {
-    const pdoc = window.parent.document;
-
-    // ID оператора берётся из menuAppInitialState родительской страницы
-    // (подтверждено спайком Task 0: HDE.getState() его не отдаёт).
-    let operatorId = "";
+(()=>{function b(t,n){let o=0,a=()=>Math.floor(Date.now()/1e3);async function s({url:r,method:d,data:l}){let w={url:t+r,method:d,contentType:"application/json",headers:{"X-Plugin-Secret":"{{PLUGIN_SECRET}}"}};n&&(w.auth=n),l!==void 0&&(w.data=l);let f=await HDE.request(w),c=f&&f.data;if(typeof c=="string")try{c=JSON.parse(c)}catch{}return c&&typeof c.now=="number"&&(o=c.now-a()),c}return{list:r=>s({url:`/timers?op=${encodeURIComponent(r)}`,method:"GET"}),create:r=>s({url:"/timers",method:"POST",data:r}),action:(r,d)=>s({url:`/timers/${r}`,method:"PATCH",data:{action:d}}),remove:r=>s({url:`/timers/${r}`,method:"DELETE"}),serverNow:()=>a()+o}}function x(t){let n=/^(\d{1,2}):(\d{2})$/.exec(String(t).trim());if(!n)return null;let o=Number(n[1]),a=Number(n[2]);if(a>59)return null;let s=o*3600+a*60;return s>0?s:null}function g(t){let n=t<0,o=Math.abs(Math.trunc(t)),a=Math.floor(o/3600);o-=a*3600;let s=Math.floor(o/60),r=o-s*60,d=l=>String(l).padStart(2,"0");return`${n?"-":""}${d(a)}:${d(s)}:${d(r)}`}function v(t){return t<=0?"red":t<=300?"yellow":"green"}function m(t,n){return t.state==="paused"?t.paused_remaining_sec:t.end_ts-n}var y={green:"#2e7d32",yellow:"#f9a825",red:"#c62828"};function _(t,n,o){let a=[],s=new Set,r=null;t.innerHTML=`
+    <div class="htw-head">\u23F1 \u0422\u0430\u0439\u043C\u0435\u0440\u044B <button class="htw-min" title="\u0441\u0432\u0435\u0440\u043D\u0443\u0442\u044C">_</button></div>
+    <div class="htw-body">
+      <div class="htw-new">
+        <input class="htw-url" placeholder="\u0441\u0441\u044B\u043B\u043A\u0430 \u043D\u0430 \u0442\u0438\u043A\u0435\u0442" />
+        <input class="htw-time" placeholder="\u0427\u0427:\u041C\u041C" size="6" />
+        <button class="htw-add">+\u0442\u0430\u0439\u043C\u0435\u0440</button>
+      </div>
+      <div class="htw-list"></div>
+    </div>`;let d=i=>t.querySelector(i),l=d(".htw-list"),w=d(".htw-url"),f=d(".htw-time");o.currentUrl&&/\/tickets?\//i.test(o.currentUrl)&&(w.value=o.currentUrl),d(".htw-min").addEventListener("click",()=>t.classList.toggle("htw-collapsed")),d(".htw-add").addEventListener("click",async()=>{let i=x(f.value),e=w.value.trim();if(!i||!e){f.style.borderColor="red";return}f.style.borderColor="",await n.create({operator_id:o.operatorId,ticket_url:e,ticket_label:H(e),duration_sec:i}),f.value="",await c()}),l.addEventListener("click",async i=>{let e=i.target.closest("[data-id]");if(!e)return;let u=Number(e.dataset.id),p=i.target.dataset.act;if(p==="go"){window.open(e.dataset.url,"_blank");return}p==="pause"&&await n.action(u,e.dataset.state==="paused"?"resume":"pause"),p==="reset"&&(s.delete(u),await n.action(u,"reset")),p==="del"&&await n.remove(u),await c()});async function c(){let i=await n.list(o.operatorId);a=i&&i.timers||[],h()}function h(){let i=n.serverNow();l.innerHTML=a.map(e=>{let u=m(e,i),p=v(u);return`<div class="htw-card${p==="red"&&e.state==="running"?" htw-blink":""}" data-id="${e.id}" data-url="${S(e.ticket_url)}" data-state="${e.state}" style="border-left:4px solid ${y[p]}">
+        <div class="htw-label">${k(e.ticket_label)}</div>
+        <div class="htw-time-val" style="color:${y[p]}">${g(u)}${e.state==="paused"?" \u23F8":""}</div>
+        <div class="htw-actions">
+          <button data-act="go">\u2197</button>
+          <button data-act="pause">${e.state==="paused"?"\u25B6":"\u23F8"}</button>
+          <button data-act="reset">\u27F2</button>
+          <button data-act="del">\u2715</button>
+        </div>
+      </div>`}).join("")||'<div class="htw-empty">\u043D\u0435\u0442 \u0442\u0430\u0439\u043C\u0435\u0440\u043E\u0432</div>'}function E(){let i=n.serverNow();for(let e of a){if(e.state!=="running")continue;m(e,i)<=0&&!s.has(e.id)&&(s.add(e.id),$(e))}h()}function $(i){N(),T(i.id),o.notify&&"Notification"in window&&Notification.permission==="granted"&&new Notification("\u0422\u0430\u0439\u043C\u0435\u0440 \u0438\u0441\u0442\u0451\u043A",{body:i.ticket_label})}function N(){try{r=r||new(window.AudioContext||window.webkitAudioContext);let i=r.createOscillator(),e=r.createGain();i.connect(e),e.connect(r.destination),i.frequency.value=880,e.gain.value=.1,i.start(),i.stop(r.currentTime+.25)}catch{}}function T(i){t.classList.remove("htw-collapsed");let e=l.querySelector(`[data-id="${i}"]`);e&&(e.classList.add("htw-flash"),setTimeout(()=>e.classList.remove("htw-flash"),3e3))}o.notify&&"Notification"in window&&Notification.permission==="default"&&Notification.requestPermission(),c();let M=setInterval(E,1e3);return()=>clearInterval(M)}function H(t){let n=/tickets?\/(\d+)/i.exec(t);return n?`\u0422\u0438\u043A\u0435\u0442 #${n[1]}`:t}function k(t){return String(t).replace(/[&<>"]/g,n=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[n])}function S(t){return k(t)}var I=`
+.htw-root{position:fixed;bottom:16px;right:16px;width:300px;z-index:99999;background:#fff;
+  border:1px solid #ccc;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.2);font:13px sans-serif;color:#222}
+.htw-head{background:#23869b;color:#fff;padding:6px 10px;border-radius:8px 8px 0 0;display:flex;justify-content:space-between;align-items:center;cursor:default}
+.htw-head .htw-min{background:none;border:none;color:#fff;font-size:16px;cursor:pointer;line-height:1}
+.htw-root.htw-collapsed .htw-body{display:none}
+.htw-body{padding:8px}
+.htw-new{display:flex;gap:4px;margin-bottom:8px;flex-wrap:wrap}
+.htw-new input{flex:1;min-width:60px;padding:3px}
+.htw-new .htw-add{background:#23869b;color:#fff;border:none;border-radius:4px;padding:3px 6px;cursor:pointer}
+.htw-card{display:flex;align-items:center;gap:6px;padding:6px;margin-bottom:6px;background:#f6f6f6;border-radius:4px}
+.htw-label{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.htw-time-val{font-variant-numeric:tabular-nums;font-weight:bold}
+.htw-actions button{background:none;border:none;cursor:pointer;font-size:14px}
+.htw-empty{color:#999;text-align:center;padding:8px}
+.htw-blink{animation:htw-blink 1s steps(2,start) infinite}
+.htw-flash{outline:3px solid #c62828}
+@keyframes htw-blink{50%{background:#ffd6d6}}
+`;function L(t,n){let o=t.document;if(o.getElementById("htw-root")&&t.__HDE_TIMER_TEARDOWN__&&t.__HDE_TIMER_TEARDOWN__(),!o.getElementById("htw-style")){let r=o.createElement("style");r.id="htw-style",r.textContent=I,o.head.appendChild(r)}let a=o.getElementById("htw-root");a||(a=o.createElement("div"),a.id="htw-root",a.className="htw-root",o.body.appendChild(a));let s=b(n.apiBase,n.authId);t.__HDE_TIMER_TEARDOWN__=_(a,s,n)}typeof window!="undefined"&&(window.__HDE_TIMER_BOOT__=t=>L(window.parent,t));})();
+</script>
+<script>
+HDE.on("ready", function () {
+  try {
+    var pdoc = window.parent.document;
+    var operatorId = "";
     try {
-      const el = pdoc.getElementById("menuAppInitialState");
-      const appState = JSON.parse(el.innerHTML);
-      operatorId = String(appState.currentUser && appState.currentUser.userId || "");
-    } catch (e) {
-      console.warn("[hde-timer] cannot read menuAppInitialState:", e);
-    }
+      var st = JSON.parse(pdoc.getElementById("menuAppInitialState").innerHTML);
+      operatorId = String((st.currentUser && st.currentUser.userId) || "");
+    } catch (e) { console.warn("[hde-timer] menuAppInitialState:", e); }
     if (!operatorId) { console.warn("[hde-timer] operatorId not found"); return; }
-
-    const cfg = {
-      operatorId,
-      secret: "{{PLUGIN_SECRET}}",
+    window.__HDE_TIMER_BOOT__({
+      operatorId: operatorId,
       apiBase: HDE.vars.API_BASE,
+      authId: HDE.vars.AUTH_ID || null,
       currentUrl: window.parent.location.href,
       notify: true
-    };
-
-    pdoc.defaultView.__HDE_TIMER_CFG__ = cfg;
-
-    const existing = pdoc.getElementById("htw-loader");
-    if (existing) {
-      // скрипт уже загружен (SPA-навигация) — просто обновить конфиг и перемонтировать
-      if (pdoc.defaultView.__HDE_TIMER_REBOOT__) pdoc.defaultView.__HDE_TIMER_REBOOT__(cfg);
-      return;
-    }
-    const s = pdoc.createElement("script");
-    s.id = "htw-loader";
-    s.src = cfg.apiBase + "/widget.js";
-    pdoc.body.appendChild(s);
-  });
+    });
+  } catch (e) { console.error("[hde-timer] boot failed:", e); }
+});
 </script>
