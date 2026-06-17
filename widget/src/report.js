@@ -6,15 +6,18 @@ const PERIODS = [
 ];
 
 const STYLE = `
-.htw-rep{font:13px sans-serif;color:#222;padding:12px;max-width:640px}
-.htw-rep h2{font-size:16px;margin:0 0 10px}
-.htw-rep-bar{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
-.htw-rep-bar button{border:1px solid #23869b;background:#fff;color:#23869b;border-radius:4px;padding:4px 10px;cursor:pointer}
+html,body{margin:0}
+.htw-rep{font:13px sans-serif;color:#222;padding:8px;box-sizing:border-box;width:100%;overflow-x:hidden}
+.htw-rep *{box-sizing:border-box}
+.htw-rep h2{font-size:15px;margin:0 0 8px}
+.htw-rep-bar{display:flex;gap:4px;margin-bottom:8px;flex-wrap:wrap}
+.htw-rep-bar button{border:1px solid #23869b;background:#fff;color:#23869b;border-radius:4px;padding:3px 8px;cursor:pointer;font-size:12px}
 .htw-rep-bar button.htw-rep-on{background:#23869b;color:#fff}
-.htw-rep table{border-collapse:collapse;width:100%}
-.htw-rep th,.htw-rep td{border:1px solid #e0e0e0;padding:5px 8px;text-align:left}
-.htw-rep th{background:#f3f7f8}
-.htw-rep td.num,.htw-rep th.num{text-align:right;font-variant-numeric:tabular-nums}
+.htw-rep table{border-collapse:collapse;width:100%;table-layout:fixed}
+.htw-rep th,.htw-rep td{border:1px solid #e0e0e0;padding:4px 6px;text-align:left;font-size:12px}
+.htw-rep td:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.htw-rep th{background:#f3f7f8;white-space:normal;word-break:break-word}
+.htw-rep td.num,.htw-rep th.num{text-align:right;width:52px;font-variant-numeric:tabular-nums}
 .htw-rep .htw-rep-exp{color:#c62828;font-weight:bold}
 .htw-rep-empty{color:#999;padding:10px 0}
 `;
