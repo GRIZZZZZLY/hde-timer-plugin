@@ -30,34 +30,36 @@ HDE.on("ready", function () {
     };
     window.__HDE_TIMER_BOOT__(cfg);
 
-    // Имя оператора берём со страницы профиля (same-origin → CSP connect-src 'self' разрешает).
-    // Имя нужно один раз; обновляем cfg.operatorName, его читает виджет при создании таймера.
+    // Имя оператора — из сессионного JSON профиля (same-origin → CSP connect-src 'self' разрешает).
+    // Обновляем cfg.operatorName; его читает виджет при создании таймера.
+    function pickName(root) {
+      var map = {};
+      (function walk(x) {
+        if (!x || typeof x !== "object") return;
+        if (Array.isArray(x)) { x.forEach(walk); return; }
+        var fk = x.name || x.field || x.key;
+        if (typeof fk === "string" && (typeof x.value === "string" || typeof x.value === "number")) {
+          if (!map[fk.toLowerCase()]) map[fk.toLowerCase()] = String(x.value);
+        }
+        for (var k in x) {
+          var v = x[k];
+          if (typeof v === "string" || typeof v === "number") { if (!map[k.toLowerCase()]) map[k.toLowerCase()] = String(v); }
+          else walk(v);
+        }
+      })(root);
+      var fn = map.first_name || map.firstname || "", ln = map.last_name || map.lastname || "";
+      var combo = [fn, ln].filter(Boolean).join(" ").trim();
+      return combo || map.full_name || map.fullname || map.fio || map.name || "";
+    }
     try {
-      fetch("/ru/user_setting/profile/", { credentials: "same-origin" })
-        .then(function (r) { return r.text(); })
-        .then(function (html) {
-          var d = new DOMParser().parseFromString(html, "text/html");
-          var name = "";
-          if (HDE.vars.NAME_SEL) {
-            var e = d.querySelector(HDE.vars.NAME_SEL);
-            if (e) name = (e.value || e.getAttribute("value") || e.textContent || "").trim();
-          }
-          if (!name) {
-            var e2 = d.querySelector(".profile-form__field-name input");
-            if (e2) name = (e2.value || e2.getAttribute("value") || "").trim();
-          }
-          if (!name) {
-            var fn = d.querySelector("input[name='first_name'],#first_name");
-            var ln = d.querySelector("input[name='last_name'],#last_name");
-            name = [fn && fn.value, ln && ln.value].filter(Boolean).join(" ").trim();
-          }
-          if (!name) {
-            var f = d.querySelector("input[name='name'],input[name='full_name'],input[name='fio']");
-            if (f) name = (f.value || "").trim();
-          }
+      fetch("/ru/user_setting/profile/form/action/data", { credentials: "same-origin" })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          var name = pickName(j);
           if (name) cfg.operatorName = name;
+          else console.warn("[hde-timer] name not found in profile data");
         })
-        .catch(function () {});
+        .catch(function (e) { console.warn("[hde-timer] profile fetch failed:", e); });
     } catch (e) {}
   } catch (e) { console.error("[hde-timer] boot failed:", e); }
 });
