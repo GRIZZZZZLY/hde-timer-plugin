@@ -15,6 +15,8 @@ const STYLE = `
 .htw-help{cursor:pointer;width:15px;height:15px;border:1px solid #fff;border-radius:50%;font-size:11px;line-height:14px;text-align:center}
 .htw-helpbox{display:none;padding:8px 10px;font-size:11px;line-height:1.5;color:#333;background:#f0f7f9;border-bottom:1px solid #d6e6ea}
 .htw-helpbox.htw-open{display:block}
+.htw-toast{background:#2e7d32;color:#fff;padding:6px 10px;font-size:12px}
+.htw-toast[hidden]{display:none}
 .htw-root.htw-collapsed{height:auto!important;min-height:0;resize:none}
 .htw-root.htw-collapsed .htw-body{display:none}
 .htw-body{padding:8px}

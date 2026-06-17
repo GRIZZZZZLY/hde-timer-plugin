@@ -28,6 +28,7 @@ export function mountWidget(root, api, cfg) {
   let timers = [];
   const fired = new Set();   // id, по которым уже было оповещение
   const opened = new Set();  // id, по которым уже было авто-открытие
+  const locallyRemoved = new Set(); // id, удалённые вручную в этом виджете (не тостить)
   let audioCtx = null;
   let soundBuf = null;       // декодированный кастомный звук (кэш)
   let badgeHost; // кэш узла иконки плагина для бейджа (undefined = ещё не искали)
@@ -46,6 +47,7 @@ export function mountWidget(root, api, cfg) {
       </span>
     </div>
     <div class="htw-helpbox"></div>
+    <div class="htw-toast" hidden></div>
     <div class="htw-body">
       <div class="htw-ticket"></div>
       <div class="htw-quick">
@@ -71,6 +73,13 @@ export function mountWidget(root, api, cfg) {
   const minIn = $(".htw-min-in");
   const ticketEl = $(".htw-ticket");
   const summaryEl = $(".htw-summary");
+  const toastEl = $(".htw-toast");
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.hidden = false;
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => { toastEl.hidden = true; }, 6000);
+  }
 
   function readTicket() {
     const url = pwin.location.href;
@@ -171,6 +180,7 @@ export function mountWidget(root, api, cfg) {
       opened.delete(id);
       await api.action(id, "reset");
     } else if (act === "del") {
+      locallyRemoved.add(id);
       await api.remove(id);
     } else return;
     await refresh();
@@ -178,8 +188,17 @@ export function mountWidget(root, api, cfg) {
 
   // ── данные / отрисовка ───────────────────────────────────────────────────
   async function refresh() {
+    const prev = timers;
     const res = await api.list(cfg.operatorId);
     timers = (res && res.timers) || [];
+    const newIds = new Set(timers.map((t) => t.id));
+    // таймер исчез на сервере не по нашему ручному удалению → значит снят ответом клиенту
+    for (const t of prev) {
+      if (!newIds.has(t.id) && !locallyRemoved.has(t.id)) {
+        showToast(`✓ «${t.ticket_label}» снят — вы ответили клиенту`);
+      }
+    }
+    locallyRemoved.clear();
     render();
   }
 
@@ -311,7 +330,8 @@ export function mountWidget(root, api, cfg) {
 
   refresh();
   const ticker = setInterval(tick, 1000);
-  return () => { clearInterval(ticker); updateBadge(0); };
+  const poller = setInterval(() => { refresh().catch(() => {}); }, 15000); // авто-подтягивание изменений (снятие по ответу и т.п.)
+  return () => { clearInterval(ticker); clearInterval(poller); updateBadge(0); };
 }
 
 // ── helpers ──────────────────────────────────────────────────────────────
