@@ -122,20 +122,9 @@ HDE.on("ready", function () {
       operatorId = uid == null ? "" : String(uid).split(".")[0]; // 98.0 -> "98"
     } catch (e) { console.warn("[hde-timer] menuAppInitialState:", e); }
     if (!operatorId) { console.warn("[hde-timer] operatorId not found"); return; }
-    var operatorName = "";
-    try {
-      if (HDE.vars.NAME_SEL) {
-        var nel = pdoc.querySelector(HDE.vars.NAME_SEL);
-        if (nel) operatorName = (nel.textContent || "").trim();
-      }
-      if (!operatorName) {
-        var cu = (st && st.currentUser) || {};
-        operatorName = String(cu.name || cu.full_name || cu.fio || cu.fullName || "").trim();
-      }
-    } catch (e) {}
-    window.__HDE_TIMER_BOOT__({
+    var cfg = {
       operatorId: operatorId,
-      operatorName: operatorName,
+      operatorName: "",
       apiBase: HDE.vars.API_BASE,
       authId: HDE.vars.AUTH_ID || null,
       subjectSelector: HDE.vars.SUBJECT_SEL || null,
@@ -144,7 +133,34 @@ HDE.on("ready", function () {
       statusSelector: HDE.vars.STATUS_SEL || null,
       doneWords: HDE.vars.DONE_WORDS || null,
       notify: true
-    });
+    };
+    window.__HDE_TIMER_BOOT__(cfg);
+
+    // Имя оператора берём со страницы профиля (same-origin → CSP connect-src 'self' разрешает).
+    // Имя нужно один раз; обновляем cfg.operatorName, его читает виджет при создании таймера.
+    try {
+      fetch("/ru/user_setting/profile/", { credentials: "same-origin" })
+        .then(function (r) { return r.text(); })
+        .then(function (html) {
+          var d = new DOMParser().parseFromString(html, "text/html");
+          var name = "";
+          if (HDE.vars.NAME_SEL) {
+            var e = d.querySelector(HDE.vars.NAME_SEL);
+            if (e) name = (e.value || e.textContent || "").trim();
+          }
+          if (!name) {
+            var fn = d.querySelector("input[name='first_name'],#first_name");
+            var ln = d.querySelector("input[name='last_name'],#last_name");
+            name = [fn && fn.value, ln && ln.value].filter(Boolean).join(" ").trim();
+          }
+          if (!name) {
+            var f = d.querySelector("input[name='name'],input[name='full_name'],input[name='fio']");
+            if (f) name = (f.value || "").trim();
+          }
+          if (name) cfg.operatorName = name;
+        })
+        .catch(function () {});
+    } catch (e) {}
   } catch (e) { console.error("[hde-timer] boot failed:", e); }
 });
 </script>
