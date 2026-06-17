@@ -28,6 +28,14 @@ const STYLE = `
 .htw-row{display:flex;gap:4px;margin-bottom:8px;align-items:center;flex-wrap:wrap}
 .htw-min-in{width:60px;padding:3px}
 .htw-add{background:#23869b;color:#fff;border:none;border-radius:4px;padding:3px 9px;cursor:pointer;font-size:14px}
+.htw-attime-btn{background:#eef6f8;border:1px solid #23869b;color:#23869b;border-radius:4px;padding:3px 8px;cursor:pointer;font-size:12px}
+.htw-attime-btn:hover{background:#23869b;color:#fff}
+.htw-attime{display:flex;flex-direction:column;gap:5px;margin-bottom:8px;padding:8px;background:#f6f6f6;border-radius:4px}
+.htw-attime[hidden]{display:none}
+.htw-attime-val{font-weight:bold;text-align:center}
+.htw-attime-row{display:flex;align-items:center;gap:6px;font-size:12px}
+.htw-attime-row input[type=range]{flex:1}
+.htw-attime-go{background:#23869b;color:#fff;border:none;border-radius:4px;padding:4px;cursor:pointer}
 .htw-group{font-size:11px;font-weight:bold;color:#888;text-transform:uppercase;margin:6px 0 3px}
 .htw-card{display:flex;flex-direction:column;gap:3px;padding:6px;margin-bottom:6px;background:#f6f6f6;border-radius:4px}
 .htw-row1{display:flex;align-items:center;gap:6px}

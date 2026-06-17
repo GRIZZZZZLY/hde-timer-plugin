@@ -9,6 +9,7 @@ const HELP = [
   "Таймеры-напоминания «вернуться в тикет».",
   "",
   "• Открой тикет → жми 10/15/30 мин или впиши минуты и +.",
+  "• «К времени» — слайдерами выбрать час:минуты дедлайна.",
   "• Сверху — название текущего тикета (клик = открыть).",
   "• Цвет: зелёный >5 мин, жёлтый ≤5 мин, красный — просрочено.",
   "• Группы: Просрочено / Идёт / На паузе, ближайшие сверху.",
@@ -53,6 +54,13 @@ export function mountWidget(root, api, cfg) {
       <div class="htw-row">
         <input class="htw-min-in" type="number" min="1" placeholder="мин" />
         <button class="htw-add" title="добавить">+</button>
+        <button class="htw-attime-btn" title="поставить к времени">К времени</button>
+      </div>
+      <div class="htw-attime" hidden>
+        <div class="htw-attime-val"></div>
+        <label class="htw-attime-row">Часы <input type="range" class="htw-h" min="0" max="23" step="1"></label>
+        <label class="htw-attime-row">Мин <input type="range" class="htw-m" min="0" max="55" step="5"></label>
+        <button class="htw-attime-go">Поставить</button>
       </div>
       <div class="htw-list"></div>
     </div>`;
@@ -107,6 +115,30 @@ export function mountWidget(root, api, cfg) {
     const m = parseInt(minIn.value, 10);
     if (m > 0) { minIn.value = ""; minIn.style.borderColor = ""; doAdd(m * 60); }
     else minIn.style.borderColor = "red";
+  });
+
+  // «К времени» — слайдеры часов/минут
+  const attimePanel = $(".htw-attime");
+  const hSlider = $(".htw-h");
+  const mSlider = $(".htw-m");
+  const attimeVal = $(".htw-attime-val");
+  (function initAttime() {
+    const n = new Date();
+    hSlider.value = String(n.getHours());
+    mSlider.value = String(Math.round(n.getMinutes() / 5) * 5 % 60);
+  })();
+  function pad2(n) { return String(n).padStart(2, "0"); }
+  function updateAttime() {
+    const h = Number(hSlider.value), m = Number(mSlider.value);
+    const secs = secsUntil(h, m);
+    attimeVal.textContent = `к ${pad2(h)}:${pad2(m)} · через ${formatHMS(secs)}${isTomorrow(h, m) ? " (завтра)" : ""}`;
+  }
+  $(".htw-attime-btn").addEventListener("click", () => { attimePanel.hidden = !attimePanel.hidden; if (!attimePanel.hidden) updateAttime(); });
+  hSlider.addEventListener("input", updateAttime);
+  mSlider.addEventListener("input", updateAttime);
+  $(".htw-attime-go").addEventListener("click", () => {
+    const secs = secsUntil(Number(hSlider.value), Number(mSlider.value));
+    if (secs > 0) { doAdd(secs); attimePanel.hidden = true; }
   });
 
   // ── действия по карточкам ────────────────────────────────────────────────
@@ -277,6 +309,21 @@ export function mountWidget(root, api, cfg) {
 function ticketIdOf(url) {
   const m = /\/ticket\/(\d+)/.exec(url || "");
   return m ? m[1] : "";
+}
+
+// Секунд до ближайшего наступления времени ЧЧ:ММ (сегодня; если прошло — завтра).
+function secsUntil(h, m) {
+  const now = new Date();
+  const t = new Date();
+  t.setHours(h, m, 0, 0);
+  if (t <= now) t.setDate(t.getDate() + 1);
+  return Math.round((t - now) / 1000);
+}
+function isTomorrow(h, m) {
+  const now = new Date();
+  const t = new Date();
+  t.setHours(h, m, 0, 0);
+  return t <= now;
 }
 
 function b64ToBytes(b64) {
