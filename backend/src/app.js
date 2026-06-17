@@ -29,6 +29,26 @@ export function createApp({ db, secret, hdeOrigin, publicDir, now = () => Math.f
   if (publicDir) app.use(express.static(publicDir)); // /widget.js served unauthenticated
 
   app.use(express.json());
+  app.use(express.urlencoded({ extended: true })); // HDE-вебхук может слать form-urlencoded
+
+  // Вебхук HDE «оператор ответил клиенту» (диспетчер → Отправить вебхук).
+  // До auth-middleware: HDE-вебхук свой заголовок не шлёт → секрет в key (тело/URL).
+  // Удаляем таймер(ы) этого оператора на этом тикете; до истечения — логируем in_time.
+  app.post("/event/reply", (req, res) => {
+    const b = req.body || {};
+    if ((req.query.key || b.key) !== secret) return res.status(401).json({ error: "unauthorized" });
+    const ticketId = String(b.ticket_id || b.ticketId || b.id || req.query.ticket_id || "").trim();
+    const op = canonOp(b.operator_id || b.agent_id || b.user_id || b.author_id || req.query.operator_id);
+    if (!ticketId || !op) return res.status(400).json({ error: "ticket_id and operator_id required" });
+    const mine = listTimers(db, op).filter((t) => ticketIdFromUrl(t.ticket_url) === ticketId);
+    for (const t of mine) {
+      if (t.expired_logged === 0 && (t.state === "paused" || (t.end_ts != null && t.end_ts > now()))) {
+        logEvent(db, { operatorId: op, operatorName: "", ticketId, type: "in_time" }, now());
+      }
+      deleteTimer(db, t.id);
+    }
+    res.json({ now: now(), ok: true, deleted: mine.length });
+  });
 
   app.use((req, res, next) => {
     if (req.get("X-Plugin-Secret") !== secret) return res.status(401).json({ error: "unauthorized" });

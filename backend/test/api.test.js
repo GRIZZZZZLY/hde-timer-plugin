@@ -169,3 +169,27 @@ test("GET /report period filter via since", async () => {
   const week = await auth(request(ctx.app).get("/report?period=week")).expect(200);
   assert.equal(week.body.since, 1000000 - 7 * 86400);
 });
+
+test("POST /event/reply deletes creator timer on ticket, logs in_time, needs key", async () => {
+  const ctx = appWithClock(1000);
+  await auth(request(ctx.app).post("/timers"))
+    .send({ operator_id: "98", ticket_url: "https://x/ru/ticket/77/a", ticket_label: "a", duration_sec: 600, operator_name: "Игорь" }).expect(201);
+  await request(ctx.app).post("/event/reply").send({ ticket_id: "77", operator_id: "98" }).expect(401); // нет key
+  ctx.setNow(1100);
+  const r = await request(ctx.app).post("/event/reply?key=test-secret").send({ ticket_id: "77", operator_id: "98" }).expect(200);
+  assert.equal(r.body.deleted, 1);
+  const l = await auth(request(ctx.app).get("/timers?op=98")).expect(200);
+  assert.equal(l.body.timers.length, 0);
+  const rep = await auth(request(ctx.app).get("/report?period=all")).expect(200);
+  assert.equal(rep.body.rows.find((x) => x.operator_id === "98").in_time, 1);
+});
+
+test("POST /event/reply ignores reply from non-creator", async () => {
+  const ctx = appWithClock(1000);
+  await auth(request(ctx.app).post("/timers"))
+    .send({ operator_id: "98", ticket_url: "https://x/ru/ticket/77/a", ticket_label: "a", duration_sec: 600 }).expect(201);
+  const r = await request(ctx.app).post("/event/reply?key=test-secret").send({ ticket_id: "77", operator_id: "55" }).expect(200);
+  assert.equal(r.body.deleted, 0);
+  const l = await auth(request(ctx.app).get("/timers?op=98")).expect(200);
+  assert.equal(l.body.timers.length, 1);
+});
