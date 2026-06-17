@@ -40,7 +40,11 @@ HDE.on("ready", function () {
           var name = "";
           if (HDE.vars.NAME_SEL) {
             var e = d.querySelector(HDE.vars.NAME_SEL);
-            if (e) name = (e.value || e.textContent || "").trim();
+            if (e) name = (e.value || e.getAttribute("value") || e.textContent || "").trim();
+          }
+          if (!name) {
+            var e2 = d.querySelector(".profile-form__field-name input");
+            if (e2) name = (e2.value || e2.getAttribute("value") || "").trim();
           }
           if (!name) {
             var fn = d.querySelector("input[name='first_name'],#first_name");
