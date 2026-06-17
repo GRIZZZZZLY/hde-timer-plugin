@@ -149,7 +149,7 @@ test("POST logs created; report counts it", async () => {
 test("DELETE before expiry logs in_time; after expiry logs nothing extra", async () => {
   const ctx = appWithClock(1000);
   const c = await auth(request(ctx.app).post("/timers"))
-    .send({ operator_id: "98", ticket_url: "https://x/ru/ticket/5/a", ticket_label: "a", duration_sec: 60 }).expect(201); // end_ts=1060
+    .send({ operator_id: "98", ticket_url: "https://x/ru/ticket/5/a", ticket_label: "a", duration_sec: 60, operator_name: "Игорь" }).expect(201); // end_ts=1060
   const id = c.body.timer.id;
   ctx.setNow(1030); // до истечения
   await auth(request(ctx.app).delete(`/timers/${id}`)).expect(200);
@@ -162,7 +162,7 @@ test("DELETE before expiry logs in_time; after expiry logs nothing extra", async
 test("GET /report period filter via since", async () => {
   const ctx = appWithClock(1000000);
   await auth(request(ctx.app).post("/timers"))
-    .send({ operator_id: "1", ticket_url: "https://x/ru/ticket/5/a", ticket_label: "a", duration_sec: 60 }).expect(201);
+    .send({ operator_id: "1", ticket_url: "https://x/ru/ticket/5/a", ticket_label: "a", duration_sec: 60, operator_name: "Тест" }).expect(201);
   const all = await auth(request(ctx.app).get("/report?period=all")).expect(200);
   assert.ok(all.body.rows.length >= 1);
   assert.equal(all.body.since, 0);

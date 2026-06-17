@@ -115,9 +115,11 @@ test("reportRows aggregates per operator and keeps latest non-empty name", () =>
   logEvent(db, { operatorId: "1", operatorName: "", ticketId: "5", type: "expired" }, 300);
   logEvent(db, { operatorId: "2", operatorName: "Аня", ticketId: "7", type: "created" }, 150);
   logEvent(db, { operatorId: "2", operatorName: "Аня", ticketId: "7", type: "in_time" }, 160);
+  logEvent(db, { operatorId: "9", operatorName: "", ticketId: "8", type: "created" }, 120); // без имени — исключается
 
   const all = reportRows(db, 0);
-  assert.equal(all.length, 2);
+  assert.equal(all.length, 2); // op9 без имени не попадает в отчёт
+  assert.ok(!all.find((r) => r.operator_id === "9"));
   const op1 = all.find((r) => r.operator_id === "1");
   assert.equal(op1.created, 2);
   assert.equal(op1.expired, 1);

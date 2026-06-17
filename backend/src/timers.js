@@ -113,5 +113,6 @@ export function reportRows(db, since) {
     else if (e.type === "in_time") r.in_time++;
     if (e.operator_name && e.ts > r._nameTs) { r.operator_name = e.operator_name; r._nameTs = e.ts; }
   }
-  return [...map.values()].map(({ _nameTs, ...r }) => r).sort((a, b) => b.created - a.created);
+  // В отчёт попадают только операторы с известным именем.
+  return [...map.values()].map(({ _nameTs, ...r }) => r).filter((r) => r.operator_name).sort((a, b) => b.created - a.created);
 }
