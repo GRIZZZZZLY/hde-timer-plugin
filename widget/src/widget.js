@@ -88,7 +88,12 @@ export function mountWidget(root, api, cfg) {
   renderHeader();
   lastUrl = pwin.location.href;
 
-  $(".htw-min").addEventListener("click", () => root.classList.toggle("htw-collapsed"));
+  // По умолчанию свёрнут (скрыт при обновлении страницы); состояние запоминается.
+  try { if (localStorage.getItem("htw-collapsed") !== "0") root.classList.add("htw-collapsed"); } catch (_) { root.classList.add("htw-collapsed"); }
+  $(".htw-min").addEventListener("click", () => {
+    root.classList.toggle("htw-collapsed");
+    try { localStorage.setItem("htw-collapsed", root.classList.contains("htw-collapsed") ? "1" : "0"); } catch (_) {}
+  });
   const helpBox = $(".htw-helpbox");
   helpBox.innerHTML = escapeHtml(HELP).replace(/\n/g, "<br>");
   $(".htw-help").addEventListener("click", () => helpBox.classList.toggle("htw-open"));

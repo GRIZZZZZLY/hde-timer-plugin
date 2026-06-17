@@ -83,29 +83,48 @@ function resolveMount(pdoc, cfg) {
   return null;
 }
 
+function isEnabled() {
+  try { return localStorage.getItem("htw-enabled") !== "0"; } catch (_) { return true; }
+}
+
 export function boot(parentWin, cfg) {
   const pdoc = parentWin.document;
   ensureStyle(pdoc);
-  if (parentWin.__HDE_TIMER_TEARDOWN__) { try { parentWin.__HDE_TIMER_TEARDOWN__(); } catch (_) {} }
-  const old = pdoc.getElementById("htw-root");
-  if (old) old.remove();
-
-  const root = pdoc.createElement("div");
-  root.id = "htw-root";
-  root.className = "htw-root htw-docked";
-
-  // Переустановка: HDE-сайдбар (SPA) перерисовывается и выкидывает наш узел.
-  // Каждый раз ищем АКТУАЛЬНЫЙ блок сайдбара заново. Нет блока — не показываем
-  // (раньше падали в плавающий угол — отсюда "съезжает").
-  cfg.reattach = () => {
-    if (root.isConnected) return;
-    const parent = resolveMount(pdoc, cfg);
-    if (parent) parent.appendChild(root);
-  };
-  cfg.reattach();
-
   const api = makeApi(cfg.apiBase, cfg.authId);
-  parentWin.__HDE_TIMER_TEARDOWN__ = mountWidget(root, api, cfg);
+
+  function unmount() {
+    cfg.reattach = null;
+    if (parentWin.__HDE_TIMER_TEARDOWN__) { try { parentWin.__HDE_TIMER_TEARDOWN__(); } catch (_) {} parentWin.__HDE_TIMER_TEARDOWN__ = null; }
+    const old = pdoc.getElementById("htw-root");
+    if (old) old.remove();
+  }
+
+  function mount() {
+    unmount();
+    const root = pdoc.createElement("div");
+    root.id = "htw-root";
+    root.className = "htw-root htw-docked";
+    // HDE-сайдбар (SPA) перерисовывается и выкидывает узел — переустанавливаем в актуальный блок.
+    cfg.reattach = () => {
+      if (root.isConnected) return;
+      const parent = resolveMount(pdoc, cfg);
+      if (parent) parent.appendChild(root);
+    };
+    cfg.reattach();
+    parentWin.__HDE_TIMER_TEARDOWN__ = mountWidget(root, api, cfg);
+  }
+
+  // Тумблер показа виджета (используется из окна отчёта); состояние в localStorage.
+  if (typeof window !== "undefined") {
+    window.__HDE_TIMER_IS_ENABLED__ = isEnabled;
+    window.__HDE_TIMER_SET_ENABLED__ = (on) => {
+      try { localStorage.setItem("htw-enabled", on ? "1" : "0"); } catch (_) {}
+      if (on) mount(); else unmount();
+    };
+  }
+
+  if (isEnabled()) mount();
+
   // Дашборд — в СОБСТВЕННЫЙ документ окна плагина (не в parent).
   try { mountReport(document.body, api, cfg); } catch (_) {}
 }

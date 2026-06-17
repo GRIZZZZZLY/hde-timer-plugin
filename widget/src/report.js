@@ -20,6 +20,8 @@ html,body{margin:0}
 .htw-rep td.num,.htw-rep th.num{text-align:right;width:52px;font-variant-numeric:tabular-nums}
 .htw-rep .htw-rep-exp{color:#c62828;font-weight:bold}
 .htw-rep-empty{color:#999;padding:10px 0}
+.htw-rep-toggle{display:flex;align-items:center;gap:6px;font-size:12px;color:#555;margin-bottom:8px;cursor:pointer}
+.htw-rep-toggle input{margin:0}
 `;
 
 export function mountReport(body, api, cfg) {
@@ -39,11 +41,19 @@ export function mountReport(body, api, cfg) {
       ${PERIODS.map((p) => `<button data-p="${p.key}">${p.label}</button>`).join("")}
       <button class="htw-rep-refresh" title="обновить">⟳</button>
     </div>
+    <label class="htw-rep-toggle"><input type="checkbox" class="htw-rep-enable"> Показывать виджет таймеров в сайдбаре</label>
     <div class="htw-rep-table"></div>`;
   body.innerHTML = "";
   body.appendChild(root);
 
   const tableEl = root.querySelector(".htw-rep-table");
+
+  const enableCb = root.querySelector(".htw-rep-enable");
+  const win = doc.defaultView;
+  enableCb.checked = typeof win.__HDE_TIMER_IS_ENABLED__ !== "function" || win.__HDE_TIMER_IS_ENABLED__();
+  enableCb.addEventListener("change", () => {
+    if (win.__HDE_TIMER_SET_ENABLED__) win.__HDE_TIMER_SET_ENABLED__(enableCb.checked);
+  });
 
   function markActive() {
     root.querySelectorAll(".htw-rep-bar button[data-p]").forEach((b) =>
