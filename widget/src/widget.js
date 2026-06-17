@@ -330,7 +330,7 @@ export function mountWidget(root, api, cfg) {
 
   refresh();
   const ticker = setInterval(tick, 1000);
-  const poller = setInterval(() => { refresh().catch(() => {}); }, 15000); // авто-подтягивание изменений (снятие по ответу и т.п.)
+  const poller = setInterval(() => { refresh().catch(() => {}); }, 2000); // авто-подтягивание изменений (снятие по ответу и т.п.)
   return () => { clearInterval(ticker); clearInterval(poller); updateBadge(0); };
 }
 
