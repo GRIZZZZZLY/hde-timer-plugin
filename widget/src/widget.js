@@ -9,7 +9,7 @@ const HELP = [
   "Таймеры-напоминания «вернуться в тикет».",
   "",
   "• Открой тикет → жми 10/15/30 мин или впиши минуты и +.",
-  "• «К времени» — слайдерами выбрать час:минуты дедлайна.",
+  "• «К времени» — выбрать час:минуты дедлайна в пикере.",
   "• Сверху — название текущего тикета (клик = открыть).",
   "• Цвет: зелёный >5 мин, жёлтый ≤5 мин, красный — просрочено.",
   "• Группы: Просрочено / Идёт / На паузе, ближайшие сверху.",
@@ -57,10 +57,11 @@ export function mountWidget(root, api, cfg) {
         <button class="htw-attime-btn" title="поставить к времени">К времени</button>
       </div>
       <div class="htw-attime" hidden>
+        <div class="htw-attime-row">
+          <input type="time" class="htw-time-in" />
+          <button class="htw-attime-go">Поставить</button>
+        </div>
         <div class="htw-attime-val"></div>
-        <label class="htw-attime-row">Часы <input type="range" class="htw-h" min="0" max="23" step="1"></label>
-        <label class="htw-attime-row">Мин <input type="range" class="htw-m" min="0" max="55" step="5"></label>
-        <button class="htw-attime-go">Поставить</button>
       </div>
       <div class="htw-list"></div>
     </div>`;
@@ -117,28 +118,31 @@ export function mountWidget(root, api, cfg) {
     else minIn.style.borderColor = "red";
   });
 
-  // «К времени» — слайдеры часов/минут
+  // «К времени» — нативный time-picker
   const attimePanel = $(".htw-attime");
-  const hSlider = $(".htw-h");
-  const mSlider = $(".htw-m");
+  const timeIn = $(".htw-time-in");
   const attimeVal = $(".htw-attime-val");
-  (function initAttime() {
-    const n = new Date();
-    hSlider.value = String(n.getHours());
-    mSlider.value = String(Math.round(n.getMinutes() / 5) * 5 % 60);
-  })();
-  function pad2(n) { return String(n).padStart(2, "0"); }
+  function parseHM(v) { const m = /^(\d{1,2}):(\d{2})$/.exec(v || ""); return m ? { h: +m[1], m: +m[2] } : null; }
   function updateAttime() {
-    const h = Number(hSlider.value), m = Number(mSlider.value);
-    const secs = secsUntil(h, m);
-    attimeVal.textContent = `к ${pad2(h)}:${pad2(m)} · через ${formatHMS(secs)}${isTomorrow(h, m) ? " (завтра)" : ""}`;
+    const t = parseHM(timeIn.value);
+    attimeVal.textContent = t ? `через ${formatHMS(secsUntil(t.h, t.m))}${isTomorrow(t.h, t.m) ? " (завтра)" : ""}` : "";
   }
-  $(".htw-attime-btn").addEventListener("click", () => { attimePanel.hidden = !attimePanel.hidden; if (!attimePanel.hidden) updateAttime(); });
-  hSlider.addEventListener("input", updateAttime);
-  mSlider.addEventListener("input", updateAttime);
+  $(".htw-attime-btn").addEventListener("click", () => {
+    attimePanel.hidden = !attimePanel.hidden;
+    if (!attimePanel.hidden) {
+      if (!timeIn.value) {
+        const n = new Date();
+        timeIn.value = String(n.getHours()).padStart(2, "0") + ":" + String(n.getMinutes()).padStart(2, "0");
+      }
+      updateAttime();
+    }
+  });
+  timeIn.addEventListener("input", updateAttime);
   $(".htw-attime-go").addEventListener("click", () => {
-    const secs = secsUntil(Number(hSlider.value), Number(mSlider.value));
-    if (secs > 0) { doAdd(secs); attimePanel.hidden = true; }
+    const t = parseHM(timeIn.value);
+    if (!t) { timeIn.style.borderColor = "red"; return; }
+    const secs = secsUntil(t.h, t.m);
+    if (secs > 0) { timeIn.style.borderColor = ""; doAdd(secs); attimePanel.hidden = true; }
   });
 
   // ── действия по карточкам ────────────────────────────────────────────────

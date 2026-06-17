@@ -34,7 +34,7 @@ const STYLE = `
 .htw-attime[hidden]{display:none}
 .htw-attime-val{font-weight:bold;text-align:center}
 .htw-attime-row{display:flex;align-items:center;gap:6px;font-size:12px}
-.htw-attime-row input[type=range]{flex:1}
+.htw-attime-row input[type=time]{flex:1;padding:3px}
 .htw-attime-go{background:#23869b;color:#fff;border:none;border-radius:4px;padding:4px;cursor:pointer}
 .htw-group{font-size:11px;font-weight:bold;color:#888;text-transform:uppercase;margin:6px 0 3px}
 .htw-card{display:flex;flex-direction:column;gap:3px;padding:6px;margin-bottom:6px;background:#f6f6f6;border-radius:4px}
