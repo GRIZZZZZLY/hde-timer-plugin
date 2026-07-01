@@ -28,6 +28,9 @@ export function makeApi(apiBase, authId) {
     action: (id, action, extra) => req({ url: `/timers/${id}`, method: "PATCH", data: { action, ...(extra || {}) } }),
     remove: (id) => req({ url: `/timers/${id}`, method: "DELETE" }),
     report: (period) => req({ url: `/report?period=${encodeURIComponent(period || "all")}`, method: "GET" }),
+    // Follower-вкладка не делает своих запросов — подхватывает серверное время из
+    // broadcast лидера, чтобы отсчёт шёл синхронно без лишних обращений к HDE.
+    syncNow: (serverNowSec) => { if (typeof serverNowSec === "number") skew = serverNowSec - clientNow(); },
     serverNow: () => clientNow() + skew,
   };
 }

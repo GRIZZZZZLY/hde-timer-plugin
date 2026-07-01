@@ -1,4 +1,6 @@
 import { formatHMS, colorFor, remainingOf } from "./format.js";
+import { nextPollDelay, backoffDelay, timersChanged } from "./poll.js";
+import { createLeader } from "./leader.js";
 
 const COLORS = { green: "#2e7d32", yellow: "#f9a825", red: "#c62828" };
 const QUICK = [10, 15, 30];
@@ -26,6 +28,8 @@ const HELP = [
 
 export function mountWidget(root, api, cfg) {
   let timers = [];
+  let pollTimer = null;      // setTimeout авто-опроса списка (самоперепланируется)
+  let unchangedStreak = 0;   // сколько опросов подряд список без изменений (backoff, D)
   const fired = new Set();   // id, по которым уже было оповещение
   const opened = new Set();  // id, по которым уже было авто-открытие
   const locallyRemoved = new Set(); // id, удалённые вручную в этом виджете (не тостить)
@@ -187,12 +191,15 @@ export function mountWidget(root, api, cfg) {
   });
 
   // ── данные / отрисовка ───────────────────────────────────────────────────
-  async function refresh() {
+  // Применяем новый список (из своего опроса или из broadcast лидера) + тост о
+  // снятии по ответу клиента (таймер исчез не по нашему ручному удалению).
+  function applyTimers(next) {
     const prev = timers;
-    const res = await api.list(cfg.operatorId);
-    timers = (res && res.timers) || [];
+    next = next || [];
+    // D: без изменений — наращиваем backoff; любое изменение сбрасывает
+    unchangedStreak = timersChanged(prev, next) ? 0 : unchangedStreak + 1;
+    timers = next;
     const newIds = new Set(timers.map((t) => t.id));
-    // таймер исчез на сервере не по нашему ручному удалению → значит снят ответом клиенту
     for (const t of prev) {
       if (!newIds.has(t.id) && !locallyRemoved.has(t.id)) {
         showToast(`✓ «${t.ticket_label}» снят — вы ответили клиенту`);
@@ -200,6 +207,70 @@ export function mountWidget(root, api, cfg) {
     }
     locallyRemoved.clear();
     render();
+  }
+
+  // Сетевой опрос списка. По расписанию делает только вкладка-лидер; по действию
+  // юзера (создание/кнопки) — любая вкладка (разовый запрос, редко).
+  async function refresh() {
+    const res = await api.list(cfg.operatorId);
+    applyTimers((res && res.timers) || []);
+    broadcastState();
+    schedulePoll();
+  }
+
+  // Планируем следующий опрос: только лидер (E) и только видимая вкладка (B),
+  // интервал зависит от наличия таймеров (A/C). Всегда один активный таймер.
+  function schedulePoll() {
+    clearTimeout(pollTimer);
+    if (!isLeader) return;
+    const base = nextPollDelay({ hidden: !!pwin.document.hidden, timerCount: timers.length });
+    const delay = backoffDelay(base, unchangedStreak); // D: тянем интервал при тишине
+    if (delay == null) return;
+    pollTimer = setTimeout(() => { refresh().catch(() => {}); }, delay);
+  }
+
+  // Лидер раздаёт свежий список остальным вкладкам оператора — локально, без сети.
+  function broadcastState() {
+    if (!bc) return;
+    try { bc.postMessage({ type: "timers", timers, now: api.serverNow() }); } catch (_) {}
+  }
+
+  // Follower применяет присланный лидером список (свой сетевой опрос не ведёт).
+  function applyRemote(msg) {
+    if (isLeader) return;
+    if (typeof msg.now === "number") api.syncNow(msg.now);
+    applyTimers(msg.timers);
+  }
+
+  // ── координация вкладок: опрашивает ровно одна (лидер), прочие слушают ──────
+  let isLeader = false;
+  let bc = null;
+  try { bc = new pwin.BroadcastChannel("htw-timers-" + cfg.operatorId); } catch (_) { bc = null; }
+  if (bc) bc.onmessage = (e) => {
+    const d = e.data || {};
+    if (d.type === "timers") applyRemote(d);
+    else if (d.type === "req" && isLeader) broadcastState(); // новая вкладка просит текущее состояние
+  };
+
+  const leader = createLeader({
+    id: "t" + Math.random().toString(36).slice(2),
+    name: "htw-poll-" + cfg.operatorId,
+    env: {
+      locks: pwin.navigator && pwin.navigator.locks,
+      AbortController: pwin.AbortController,
+      storage: safeStorage(pwin),
+      now: () => Date.now(),
+      setInterval: (f, ms) => pwin.setInterval(f, ms),
+      clearInterval: (h) => pwin.clearInterval(h),
+    },
+    onAcquire: () => { isLeader = true; unchangedStreak = 0; refresh().catch(() => {}); }, // стали лидером (возврат/старт) → сброс backoff + опрос
+    onRelease: () => { isLeader = false; clearTimeout(pollTimer); },  // потеряли роль → стоп опроса
+  });
+
+  // На лидерство претендуем только когда вкладка видима (скрытая = 0 запросов).
+  function onVisibility() {
+    if (pwin.document.hidden) leader.release();
+    else leader.acquire();
   }
 
   function render() {
@@ -328,10 +399,19 @@ export function mountWidget(root, api, cfg) {
     }
   }
 
-  refresh();
-  const ticker = setInterval(tick, 1000);
-  const poller = setInterval(() => { refresh().catch(() => {}); }, 2000); // авто-подтягивание изменений (снятие по ответу и т.п.)
-  return () => { clearInterval(ticker); clearInterval(poller); updateBadge(0); };
+  render(); // мгновенный каркас; наполнит лидер (свой опрос) или broadcast
+  const ticker = setInterval(tick, 1000); // локальный отсчёт, без сети
+  pwin.document.addEventListener("visibilitychange", onVisibility);
+  if (bc) { try { bc.postMessage({ type: "req" }); } catch (_) {} } // спросить текущий список у лидера
+  if (!pwin.document.hidden) leader.acquire(); // видимы → претендуем на лидерство → опрос
+  return () => {
+    clearInterval(ticker);
+    clearTimeout(pollTimer);
+    pwin.document.removeEventListener("visibilitychange", onVisibility);
+    leader.stop();
+    if (bc) { try { bc.close(); } catch (_) {} }
+    updateBadge(0);
+  };
 }
 
 // ── helpers ──────────────────────────────────────────────────────────────
@@ -430,3 +510,9 @@ function applyGeom(root) {
 
 function escapeHtml(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
 function escapeAttr(s) { return escapeHtml(s); }
+
+// localStorage может кидать (приватный режим/блокировка сторонних данных в iframe).
+// Возвращаем его только если реально доступен на чтение — иначе null (heartbeat-fallback выключится).
+function safeStorage(win) {
+  try { const s = win.localStorage; s.getItem("htw-probe"); return s; } catch (_) { return null; }
+}
