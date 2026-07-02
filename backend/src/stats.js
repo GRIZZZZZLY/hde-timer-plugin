@@ -51,10 +51,12 @@ export function createStats(now = () => Date.now()) {
       if (b[kind] !== undefined) b[kind]++; else b.other++;
     },
     snapshot() {
+      // Намеренно без поля now: снапшот отдаётся и виджету через HDE.request, а
+      // там числовое now трактуется как серверное время (сек) для коррекции часов
+      // — миллисекундный timestamp сломал бы отсчёт таймеров.
       const nowMin = Math.floor(now() / 60000);
       const day = windowSum(nowMin, DAY_MIN);
       return {
-        now: now(),
         last_minute: windowSum(nowMin, 1),
         last_hour: windowSum(nowMin, 60),
         last_24h: day,

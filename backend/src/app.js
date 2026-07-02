@@ -35,9 +35,12 @@ export function createApp({ db, secret, hdeOrigin, publicDir, now = () => Math.f
     next();
   });
 
-  // Страница мониторинга исходящих запросов (свой ключ в query, до auth-middleware).
+  // Мониторинг исходящих запросов. Авторизация двумя путями: ?key= — для человека
+  // в браузере (прямой заход по URL); заголовок X-Plugin-Secret — для встроенной
+  // панели виджета через HDE.request (секрет в браузер не попадает).
   app.get("/stats", (req, res) => {
-    if ((req.query.key || "") !== secret) return res.status(401).json({ error: "unauthorized" });
+    const ok = (req.query.key || "") === secret || req.get("X-Plugin-Secret") === secret;
+    if (!ok) return res.status(401).json({ error: "unauthorized" });
     const snap = stats.snapshot();
     if (req.query.format === "json") return res.json(snap);
     res.type("html").send(renderStatsHtml(snap));

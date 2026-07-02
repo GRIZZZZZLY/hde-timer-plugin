@@ -68,6 +68,17 @@ test("GET /stats needs key", async () => {
   await request(appCtx()).get("/stats").expect(401);
 });
 
+test("GET /stats authorizes via X-Plugin-Secret header (widget path)", async () => {
+  const app = appCtx();
+  await request(app).get("/stats?format=json").set("X-Plugin-Secret", SECRET).expect(200);
+  await request(app).get("/stats?format=json").set("X-Plugin-Secret", "wrong").expect(401);
+});
+
+test("snapshot has no numeric now (would corrupt widget clock skew)", () => {
+  const s = createStats(() => 60000).snapshot();
+  assert.equal(s.now, undefined);
+});
+
 test("GET /stats?format=json counts prior requests, ignores itself", async () => {
   const app = appCtx();
   await auth(request(app).get("/timers?op=op1")).expect(200);

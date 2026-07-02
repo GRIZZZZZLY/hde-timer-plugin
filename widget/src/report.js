@@ -22,6 +22,8 @@ html,body{margin:0}
 .htw-rep-empty{color:#999;padding:10px 0}
 .htw-rep-toggle{display:flex;align-items:center;gap:6px;font-size:12px;color:#555;margin-bottom:8px;cursor:pointer}
 .htw-rep-toggle input{margin:0}
+.htw-rep-big{font-size:14px;font-weight:bold;margin:4px 0 8px}
+.htw-rep-hint{color:#666;font-size:11px;margin-top:8px}
 `;
 
 export function mountReport(body, api, cfg) {
@@ -32,6 +34,8 @@ export function mountReport(body, api, cfg) {
     doc.head.appendChild(st);
   }
   let period = "today";
+  let view = "report";   // "report" | "mon" — что показывает окно плагина
+  let monTimer = null;   // авто-обновление панели мониторинга
 
   const root = doc.createElement("div");
   root.className = "htw-rep";
@@ -39,6 +43,7 @@ export function mountReport(body, api, cfg) {
     <h2>⏱ Отчёт по таймерам</h2>
     <div class="htw-rep-bar">
       ${PERIODS.map((p) => `<button data-p="${p.key}">${p.label}</button>`).join("")}
+      <button class="htw-rep-mon" title="нагрузка на HDE (число запросов)">Мониторинг</button>
       <button class="htw-rep-refresh" title="обновить">⟳</button>
     </div>
     <label class="htw-rep-toggle"><input type="checkbox" class="htw-rep-enable"> Показывать виджет таймеров в сайдбаре</label>
@@ -56,8 +61,10 @@ export function mountReport(body, api, cfg) {
   });
 
   function markActive() {
+    const rep = view === "report";
     root.querySelectorAll(".htw-rep-bar button[data-p]").forEach((b) =>
-      b.classList.toggle("htw-rep-on", b.dataset.p === period));
+      b.classList.toggle("htw-rep-on", rep && b.dataset.p === period));
+    root.querySelector(".htw-rep-mon").classList.toggle("htw-rep-on", view === "mon");
   }
 
   async function load() {
@@ -80,9 +87,42 @@ export function mountReport(body, api, cfg) {
       </table>`;
   }
 
+  // ── мониторинг нагрузки на HDE (число исходящих запросов) ──────────────────
+  const MON_ROWS = [
+    ["Всего", "total"], ["Опрос списка", "list"], ["Действия операторов", "action"],
+    ["Отчёты", "report"], ["Вебхуки (входящие)", "webhook"], ["Прочее", "other"],
+  ];
+  async function loadMon(silent) {
+    markActive();
+    if (!silent) tableEl.innerHTML = "<div class='htw-rep-empty'>Загрузка…</div>";
+    let s;
+    try { s = await api.stats(); } catch (_) { s = null; }
+    if (view !== "mon") return; // переключились, пока грузилось
+    if (!s || !s.last_hour) {
+      tableEl.innerHTML = "<div class='htw-rep-empty'>Не удалось получить статистику (обновите backend?)</div>";
+      return;
+    }
+    const cell = (w, k) => `<td class="num">${(s[w] && s[w][k]) || 0}</td>`;
+    const rows = MON_ROWS.map(([label, k]) =>
+      `<tr><td>${label}</td>${cell("last_minute", k)}${cell("last_hour", k)}${cell("last_24h", k)}</tr>`).join("");
+    tableEl.innerHTML = `
+      <div class="htw-rep-big">В среднем за сутки: ${s.avg_per_hour_24h} запросов/час</div>
+      <table>
+        <thead><tr><th>Категория</th><th class="num">Минута</th><th class="num">Час</th><th class="num">Сутки</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+      <div class="htw-rep-hint">«Опрос списка» — основной постоянный источник. Обновляется автоматически каждые 15 сек. Счётчик в памяти сервера — обнуляется при перезапуске backend.</div>`;
+  }
+  function startMon() { stopMon(); monTimer = doc.defaultView.setInterval(() => loadMon(true), 15000); }
+  function stopMon() { if (monTimer) { doc.defaultView.clearInterval(monTimer); monTimer = null; } }
+
   root.querySelectorAll(".htw-rep-bar button[data-p]").forEach((b) =>
-    b.addEventListener("click", () => { period = b.dataset.p; load(); }));
-  root.querySelector(".htw-rep-refresh").addEventListener("click", load);
+    b.addEventListener("click", () => { view = "report"; period = b.dataset.p; stopMon(); load(); }));
+  root.querySelector(".htw-rep-mon").addEventListener("click", () => {
+    if (view === "mon") return;
+    view = "mon"; loadMon(); startMon();
+  });
+  root.querySelector(".htw-rep-refresh").addEventListener("click", () => (view === "mon" ? loadMon() : load()));
 
   load();
 }
