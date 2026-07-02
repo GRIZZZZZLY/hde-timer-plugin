@@ -19,16 +19,17 @@ html,body{margin:0}
 .htw-rep [hidden]{display:none}
 .htw-rep-bar{display:flex;gap:4px;margin-bottom:8px;flex-wrap:wrap;align-items:center}
 .htw-rep-bar button{border:1px solid #23869b;background:#fff;color:#23869b;border-radius:4px;padding:3px 8px;cursor:pointer;font-size:12px}
-.htw-rep-bar button.htw-rep-on{background:#23869b;color:#fff}
 .htw-rep-bar button:disabled{opacity:.4;cursor:default}
 .htw-rep-updated{font-size:11px;color:#888;margin-left:auto}
+.htw-rep-section{margin-bottom:12px}
+.htw-rep-sechead{font-size:12px;font-weight:bold;color:#23869b;margin:6px 0 4px;text-transform:uppercase}
 .htw-rep table{border-collapse:collapse;width:100%;table-layout:fixed}
 .htw-rep th,.htw-rep td{border:1px solid #e0e0e0;padding:4px 6px;text-align:left;font-size:12px}
 .htw-rep td:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .htw-rep th{background:#f3f7f8;white-space:normal;word-break:break-word}
 .htw-rep td.num,.htw-rep th.num{text-align:right;width:52px;font-variant-numeric:tabular-nums}
 .htw-rep .htw-rep-exp{color:#c62828;font-weight:bold}
-.htw-rep-empty{color:#999;padding:10px 0}
+.htw-rep-empty{color:#999;padding:6px 0}
 .htw-rep-toggle{display:flex;align-items:center;gap:6px;font-size:12px;color:#555;cursor:pointer}
 .htw-rep-toggle input{margin:0}
 .htw-rep-big{font-size:14px;font-weight:bold;margin:4px 0 8px}
@@ -43,10 +44,9 @@ export function mountReport(body, api, cfg) {
     st.id = "htw-rep-style"; st.textContent = STYLE;
     doc.head.appendChild(st);
   }
-  let period = "today";
   let tab = "report";     // "report" | "mon" | "settings"
   let monTimer = null;    // авто-обновление вкладки «Мониторинг»
-  let lastReportAt = 0;   // ts последней загрузки отчёта (для rate-limit + «Обновлено»)
+  let lastReportAt = 0;   // ts последней загрузки отчёта (rate-limit + «Обновлено»)
   let reportLoaded = false;
 
   const root = doc.createElement("div");
@@ -61,8 +61,7 @@ export function mountReport(body, api, cfg) {
 
     <div class="htw-pane" data-pane="report">
       <div class="htw-rep-bar">
-        ${PERIODS.map((p) => `<button data-p="${p.key}">${p.label}</button>`).join("")}
-        <button class="htw-rep-refresh" title="обновить">⟳</button>
+        <button class="htw-rep-refresh" title="обновить отчёт по всем периодам">⟳ Обновить</button>
         <span class="htw-rep-updated"></span>
       </div>
       <div class="htw-rep-table"></div>
@@ -107,29 +106,13 @@ export function mountReport(body, api, cfg) {
     root.querySelectorAll(".htw-pane").forEach((p) => { p.hidden = p.dataset.pane !== t; });
     stopMon();
     if (t === "mon") { loadMon(); startMon(); }
-    else if (t === "report") load(); // авто-загрузка (один раз/по кулдауну), дальше — кнопкой
+    else if (t === "report") load(); // авто-загрузка один раз/по кулдауну, дальше — кнопкой
   }
 
-  // ── вкладка «Отчёт» ────────────────────────────────────────────────────────
-  function markPeriods() {
-    root.querySelectorAll(".htw-rep-bar button[data-p]").forEach((b) =>
-      b.classList.toggle("htw-rep-on", b.dataset.p === period));
-  }
-  async function load() {
-    if (doc.hidden) return;                                            // окно плагина не видно
-    if (reportLoaded && Date.now() - lastReportAt < REPORT_COOLDOWN_MS) return; // rate-limit
-    markPeriods();
-    refreshBtn.disabled = true;
-    tableEl.innerHTML = "<div class='htw-rep-empty'>Загрузка…</div>";
-    let res;
-    try { res = await api.report(period); } catch (_) { res = null; }
-    if (tab !== "report") { cooldownBtn(); return; }
-    reportLoaded = true;
-    lastReportAt = Date.now();
-    updatedEl.textContent = "Обновлено: " + fmtTime(new Date());
+  // ── вкладка «Отчёт»: одно нажатие ⟳ грузит все периоды сразу ────────────────
+  function sectionHtml(label, res) {
     const rows = (res && res.rows) || [];
-    if (!rows.length) { tableEl.innerHTML = "<div class='htw-rep-empty'>Нет данных за период</div>"; cooldownBtn(); return; }
-    tableEl.innerHTML = `
+    const inner = rows.length ? `
       <table>
         <thead><tr><th>Оператор</th><th class="num">Создано</th><th class="num">Просрочено</th><th class="num">Вовремя</th></tr></thead>
         <tbody>${rows.map((r) => `
@@ -139,7 +122,22 @@ export function mountReport(body, api, cfg) {
             <td class="num htw-rep-exp">${r.expired}</td>
             <td class="num">${r.in_time}</td>
           </tr>`).join("")}</tbody>
-      </table>`;
+      </table>` : `<div class="htw-rep-empty">Нет данных за период</div>`;
+    return `<div class="htw-rep-section"><div class="htw-rep-sechead">${escapeHtml(label)}</div>${inner}</div>`;
+  }
+  async function load() {
+    if (doc.hidden) return;                                            // окно плагина не видно
+    if (reportLoaded && Date.now() - lastReportAt < REPORT_COOLDOWN_MS) return; // rate-limit
+    refreshBtn.disabled = true;
+    tableEl.innerHTML = "<div class='htw-rep-empty'>Загрузка…</div>";
+    let results;
+    try { results = await Promise.all(PERIODS.map((p) => api.report(p.key).catch(() => null))); }
+    catch (_) { results = null; }
+    if (tab !== "report") { cooldownBtn(); return; }
+    reportLoaded = true;
+    lastReportAt = Date.now();
+    updatedEl.textContent = "Обновлено: " + fmtTime(new Date());
+    tableEl.innerHTML = PERIODS.map((p, i) => sectionHtml(p.label, results && results[i])).join("");
     cooldownBtn();
   }
   // Блокируем кнопку на время кулдауна, затем возвращаем (визуальный rate-limit).
@@ -180,18 +178,7 @@ export function mountReport(body, api, cfg) {
 
   // ── обработчики ────────────────────────────────────────────────────────────
   root.querySelectorAll(".htw-tab").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.t)));
-  // Смена периода НЕ шлёт запрос — только выбор; данные подтянутся по кнопке ⟳.
-  root.querySelectorAll(".htw-rep-bar button[data-p]").forEach((b) =>
-    b.addEventListener("click", () => {
-      if (period === b.dataset.p) return;
-      period = b.dataset.p;
-      markPeriods();
-      reportLoaded = false; lastReportAt = 0; refreshBtn.disabled = false; // разрешить ⟳ сразу для нового периода
-      const lbl = (PERIODS.find((p) => p.key === period) || {}).label || "";
-      tableEl.innerHTML = `<div class='htw-rep-empty'>Период «${escapeHtml(lbl)}» выбран — нажмите ⟳ для загрузки</div>`;
-      updatedEl.textContent = "";
-    }));
-  refreshBtn.addEventListener("click", () => load()); // ручное обновление (кулдаун)
+  refreshBtn.addEventListener("click", () => load());
   root.querySelector(".htw-mon-refresh").addEventListener("click", () => loadMon());
 
   // Окно плагина исполняется на каждой загрузке страницы (глобальный плагин), но
