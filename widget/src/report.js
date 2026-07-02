@@ -107,7 +107,7 @@ export function mountReport(body, api, cfg) {
     root.querySelectorAll(".htw-pane").forEach((p) => { p.hidden = p.dataset.pane !== t; });
     stopMon();
     if (t === "mon") { loadMon(); startMon(); }
-    else if (t === "report") load(false); // авто-загрузка (один раз/по кулдауну), дальше — кнопкой
+    else if (t === "report") load(); // авто-загрузка (один раз/по кулдауну), дальше — кнопкой
   }
 
   // ── вкладка «Отчёт» ────────────────────────────────────────────────────────
@@ -115,10 +115,9 @@ export function mountReport(body, api, cfg) {
     root.querySelectorAll(".htw-rep-bar button[data-p]").forEach((b) =>
       b.classList.toggle("htw-rep-on", b.dataset.p === period));
   }
-  // force=true — намеренное действие (смена периода), игнорирует кулдаун.
-  async function load(force) {
+  async function load() {
     if (doc.hidden) return;                                            // окно плагина не видно
-    if (!force && reportLoaded && Date.now() - lastReportAt < REPORT_COOLDOWN_MS) return; // rate-limit
+    if (reportLoaded && Date.now() - lastReportAt < REPORT_COOLDOWN_MS) return; // rate-limit
     markPeriods();
     refreshBtn.disabled = true;
     tableEl.innerHTML = "<div class='htw-rep-empty'>Загрузка…</div>";
@@ -181,9 +180,18 @@ export function mountReport(body, api, cfg) {
 
   // ── обработчики ────────────────────────────────────────────────────────────
   root.querySelectorAll(".htw-tab").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.t)));
+  // Смена периода НЕ шлёт запрос — только выбор; данные подтянутся по кнопке ⟳.
   root.querySelectorAll(".htw-rep-bar button[data-p]").forEach((b) =>
-    b.addEventListener("click", () => { period = b.dataset.p; load(true); })); // смена периода — сразу
-  refreshBtn.addEventListener("click", () => load(false));                     // ручное обновление (кулдаун)
+    b.addEventListener("click", () => {
+      if (period === b.dataset.p) return;
+      period = b.dataset.p;
+      markPeriods();
+      reportLoaded = false; lastReportAt = 0; refreshBtn.disabled = false; // разрешить ⟳ сразу для нового периода
+      const lbl = (PERIODS.find((p) => p.key === period) || {}).label || "";
+      tableEl.innerHTML = `<div class='htw-rep-empty'>Период «${escapeHtml(lbl)}» выбран — нажмите ⟳ для загрузки</div>`;
+      updatedEl.textContent = "";
+    }));
+  refreshBtn.addEventListener("click", () => load()); // ручное обновление (кулдаун)
   root.querySelector(".htw-mon-refresh").addEventListener("click", () => loadMon());
 
   // Окно плагина исполняется на каждой загрузке страницы (глобальный плагин), но
@@ -192,7 +200,7 @@ export function mountReport(body, api, cfg) {
   doc.addEventListener("visibilitychange", () => {
     if (doc.hidden) { stopMon(); return; }
     if (tab === "mon") { loadMon(); startMon(); }
-    else if (tab === "report") load(false);
+    else if (tab === "report") load();
   });
 
   showTab("report");
