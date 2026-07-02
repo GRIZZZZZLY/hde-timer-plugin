@@ -64,9 +64,10 @@ export function createStats(now = () => Date.now()) {
   };
 }
 
-// Самообновляемая (раз в 15с) HTML-страница со статистикой. secret прокидываем в
-// ссылку авто-refresh, чтобы страница переживала перезагрузку.
-export function renderStatsHtml(snap, key) {
+// Самообновляемая (раз в 15с) HTML-страница со статистикой. refresh без url —
+// перезагружает ТЕКУЩИЙ адрес (с базовым путём проксирования nginx и ?key=),
+// иначе абсолютный url увёл бы мимо префикса /timer/ → 404 от nginx.
+export function renderStatsHtml(snap) {
   const rows = [
     ["Всего", "total"],
     ["Опрос списка", "list"],
@@ -79,9 +80,8 @@ export function renderStatsHtml(snap, key) {
   const body = rows.map(([label, k]) =>
     `<tr><td>${label}</td>${cell("last_minute", k)}${cell("last_hour", k)}${cell("last_24h", k)}</tr>`
   ).join("");
-  const q = key ? `?key=${encodeURIComponent(key)}` : "";
   return `<!doctype html><html lang="ru"><head><meta charset="utf-8">
-<meta http-equiv="refresh" content="15${q ? ";url=/stats" + q : ""}">
+<meta http-equiv="refresh" content="15">
 <title>Таймер — нагрузка на HDE</title>
 <style>body{font:14px system-ui,sans-serif;color:#222;max-width:640px;margin:24px auto;padding:0 16px}
 h1{font-size:18px}table{border-collapse:collapse;width:100%;margin-top:12px}

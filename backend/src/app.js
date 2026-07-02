@@ -40,7 +40,7 @@ export function createApp({ db, secret, hdeOrigin, publicDir, now = () => Math.f
     if ((req.query.key || "") !== secret) return res.status(401).json({ error: "unauthorized" });
     const snap = stats.snapshot();
     if (req.query.format === "json") return res.json(snap);
-    res.type("html").send(renderStatsHtml(snap, req.query.key));
+    res.type("html").send(renderStatsHtml(snap));
   });
 
   app.use(express.json());

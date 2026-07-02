@@ -49,13 +49,14 @@ test("createStats: buckets older than a day drop out of 24h window", () => {
   assert.equal(s.snapshot().last_24h.total, 0);
 });
 
-test("renderStatsHtml embeds numbers and refresh with key", () => {
+test("renderStatsHtml embeds numbers and self-refresh (no absolute url)", () => {
   const snap = { now: 0, last_minute: { total: 1, list: 1, action: 0, report: 0, webhook: 0, other: 0 },
     last_hour: { total: 5, list: 5, action: 0, report: 0, webhook: 0, other: 0 },
     last_24h: { total: 9, list: 9, action: 0, report: 0, webhook: 0, other: 0 }, avg_per_hour_24h: 7 };
-  const html = renderStatsHtml(snap, "sek ret");
+  const html = renderStatsHtml(snap);
   assert.match(html, /7 запросов\/час/);
-  assert.match(html, /url=\/stats\?key=sek%20ret/); // ключ переносится в авто-refresh
+  assert.match(html, /http-equiv="refresh" content="15"/);
+  assert.doesNotMatch(html, /url=/); // абсолютный url ломал бы префикс /timer/ nginx → 404
 });
 
 function appCtx() {
