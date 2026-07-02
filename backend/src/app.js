@@ -1,6 +1,7 @@
 import express from "express";
 import cors from "cors";
 import { listTimers, createTimer, pauseTimer, resumeTimer, resetTimer, setDuration, ackTimer, setNote, setAutoopen, deleteTimer, getTimer, logEvent, reportRows, ticketIdFromUrl } from "./timers.js";
+import { createStats, classifyRequest, renderStatsHtml } from "./stats.js";
 
 // Канонизируем operator_id: клиент/драйвер может прислать число 98 (node:sqlite пишет
 // его в TEXT-колонку как "98.0") или строку. Срезаем дробный хвост, чтобы запись и
@@ -17,7 +18,7 @@ function canonOp(x) {
   return String(x).trim().replace(/\.0+$/, "");
 }
 
-export function createApp({ db, secret, hdeOrigin, publicDir, now = () => Math.floor(Date.now() / 1000) }) {
+export function createApp({ db, secret, hdeOrigin, publicDir, now = () => Math.floor(Date.now() / 1000), stats = createStats() }) {
   const app = express();
 
   app.use(cors({
@@ -27,6 +28,20 @@ export function createApp({ db, secret, hdeOrigin, publicDir, now = () => Math.f
   }));
 
   if (publicDir) app.use(express.static(publicDir)); // /widget.js served unauthenticated
+
+  // Счётчик нагрузки: считаем все обращения плагина (кроме самой страницы /stats).
+  app.use((req, res, next) => {
+    if (req.method !== "OPTIONS" && req.path !== "/stats") stats.record(classifyRequest(req.method, req.path));
+    next();
+  });
+
+  // Страница мониторинга исходящих запросов (свой ключ в query, до auth-middleware).
+  app.get("/stats", (req, res) => {
+    if ((req.query.key || "") !== secret) return res.status(401).json({ error: "unauthorized" });
+    const snap = stats.snapshot();
+    if (req.query.format === "json") return res.json(snap);
+    res.type("html").send(renderStatsHtml(snap, req.query.key));
+  });
 
   app.use(express.json());
   app.use(express.urlencoded({ extended: true })); // HDE-вебхук может слать form-urlencoded
