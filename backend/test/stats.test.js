@@ -13,6 +13,7 @@ test("classifyRequest maps method+path to category", () => {
   assert.equal(classifyRequest("PATCH", "/timers/5"), "action");
   assert.equal(classifyRequest("DELETE", "/timers/5"), "action");
   assert.equal(classifyRequest("GET", "/report"), "report");
+  assert.equal(classifyRequest("GET", "/report/all"), "report");
   assert.equal(classifyRequest("POST", "/event/reply"), "webhook");
   assert.equal(classifyRequest("GET", "/whatever"), "other");
 });

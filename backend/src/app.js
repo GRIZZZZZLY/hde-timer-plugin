@@ -133,5 +133,17 @@ export function createApp({ db, secret, hdeOrigin, publicDir, now = () => Math.f
     res.json({ now: now(), since, period: req.query.period || "all", rows: reportRows(db, since) });
   });
 
+  // Сводка сразу по всем периодам одним запросом — виджет тянет её по кнопке ⟳
+  // вместо 4 отдельных /report (в 4 раза меньше обращений к прокси HDE).
+  app.get("/report/all", (req, res) => {
+    const n = now();
+    const periods = {};
+    for (const p of ["today", "week", "month", "all"]) {
+      const since = sinceFor(p, n);
+      periods[p] = { since, rows: reportRows(db, since) };
+    }
+    res.json({ now: n, periods });
+  });
+
   return app;
 }

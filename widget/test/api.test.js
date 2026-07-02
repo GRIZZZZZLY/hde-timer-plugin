@@ -63,6 +63,15 @@ test("report() GETs /report with period", async () => {
   assert.equal(calls[0].method, "GET");
 });
 
+test("reportAll() GETs /report/all", async () => {
+  const calls = stubHDE([{ now: 1, periods: { today: { rows: [] }, all: { rows: [{ operator_id: "1" }] } } }]);
+  const api = makeApi("https://b/timer");
+  const res = await api.reportAll();
+  assert.equal(res.periods.all.rows.length, 1);
+  assert.match(calls[0].url, /\/report\/all$/);
+  assert.equal(calls[0].method, "GET");
+});
+
 test("stats() GETs /stats?format=json with secret header", async () => {
   const calls = stubHDE([{ last_hour: { total: 3, list: 3 }, avg_per_hour_24h: 1 }]);
   const api = makeApi("https://b/timer");

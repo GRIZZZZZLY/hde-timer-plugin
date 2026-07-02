@@ -28,6 +28,7 @@ export function makeApi(apiBase, authId) {
     action: (id, action, extra) => req({ url: `/timers/${id}`, method: "PATCH", data: { action, ...(extra || {}) } }),
     remove: (id) => req({ url: `/timers/${id}`, method: "DELETE" }),
     report: (period) => req({ url: `/report?period=${encodeURIComponent(period || "all")}`, method: "GET" }),
+    reportAll: () => req({ url: "/report/all", method: "GET" }), // все периоды одним запросом (бережём лимит HDE)
     stats: () => req({ url: "/stats?format=json", method: "GET" }), // нагрузка на HDE-прокси (секрет в заголовке)
     // Follower-вкладка не делает своих запросов — подхватывает серверное время из
     // broadcast лидера, чтобы отсчёт шёл синхронно без лишних обращений к HDE.

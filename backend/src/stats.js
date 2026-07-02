@@ -10,7 +10,7 @@ const KINDS = ["list", "action", "report", "webhook", "other"];
 export function classifyRequest(method, p) {
   if (p === "/timers" && method === "GET") return "list";      // регулярный опрос — главный источник
   if (p === "/timers" || p.startsWith("/timers/")) return "action"; // create/pause/reset/delete…
-  if (p === "/report") return "report";
+  if (p === "/report" || p.startsWith("/report/")) return "report"; // /report и /report/all
   if (p === "/event/reply") return "webhook";                  // входящий вебхук HDE
   return "other";
 }

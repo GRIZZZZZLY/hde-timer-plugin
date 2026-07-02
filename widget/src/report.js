@@ -5,8 +5,9 @@ const PERIODS = [
   { key: "all", label: "Всё" },
 ];
 
-const REPORT_COOLDOWN_MS = 15000; // rate-limit: не дёргать /report чаще (бережём лимит HDE)
+const REPORT_COOLDOWN_MS = 30000; // rate-limit: ⟳ не чаще раза в 30с (бережём лимит HDE)
 const MON_REFRESH_MS = 15000;     // авто-обновление вкладки «Мониторинг», пока она видима
+const CACHE_KEY = "htw-report-cache"; // последний отчёт (показываем без запроса между сессиями)
 
 const STYLE = `
 html,body{margin:0}
@@ -46,9 +47,16 @@ export function mountReport(body, api, cfg) {
   let tab = "report";        // "report" | "mon" | "settings"
   let period = "today";      // активный период отображения (переключается без запросов)
   let monTimer = null;       // авто-обновление вкладки «Мониторинг»
-  let lastReportAt = 0;      // ts последней загрузки (rate-limit + «Обновлено»)
   let reportLoaded = false;
-  const cache = {};          // period -> ответ /report (заполняется по ⟳)
+  let lastSavedTs = 0;       // когда данные отчёта в кэше были получены
+  const cache = {};          // period -> { since, rows } (⟳ или localStorage)
+
+  // Кэш из localStorage: показываем прошлый отчёт без запроса (в т.ч. после boot'а).
+  try {
+    const raw = win.localStorage.getItem(CACHE_KEY);
+    const c = raw ? JSON.parse(raw) : null;
+    if (c && c.periods) { Object.assign(cache, c.periods); reportLoaded = true; lastSavedTs = c.ts || 0; }
+  } catch (_) { /* localStorage недоступен */ }
 
   const root = doc.createElement("div");
   root.className = "htw-rep";
@@ -96,9 +104,15 @@ export function mountReport(body, api, cfg) {
     if (win.__HDE_TIMER_SET_ENABLED__) win.__HDE_TIMER_SET_ENABLED__(enableCb.checked);
   });
 
-  function fmtTime(d) {
-    const p = (n) => String(n).padStart(2, "0");
-    return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  function fmtAgo(ts) {
+    if (!ts) return "";
+    const s = Math.floor((Date.now() - ts) / 1000);
+    if (s < 60) return "только что";
+    const m = Math.floor(s / 60);
+    if (m < 60) return m + " мин назад";
+    const h = Math.floor(m / 60);
+    if (h < 24) return h + " ч назад";
+    return Math.floor(h / 24) + " дн назад";
   }
 
   // ── переключение вкладок ───────────────────────────────────────────────────
@@ -108,17 +122,17 @@ export function mountReport(body, api, cfg) {
     root.querySelectorAll(".htw-pane").forEach((p) => { p.hidden = p.dataset.pane !== t; });
     stopMon();
     if (t === "mon") { loadMon(); startMon(); }
-    else if (t === "report") { if (reportLoaded) renderTable(); else load(); } // грузим один раз, потом из кэша
+    else if (t === "report") renderTable(); // без запроса — из кэша/подсказка, обновление только по ⟳
   }
 
-  // ── вкладка «Отчёт»: ⟳ грузит все периоды разом, переключение — из кэша ─────
+  // ── вкладка «Отчёт»: данные грузятся ТОЛЬКО по ⟳ (все периоды одним запросом) ─
   function markPeriods() {
     root.querySelectorAll(".htw-rep-bar button[data-p]").forEach((b) =>
       b.classList.toggle("htw-rep-on", b.dataset.p === period));
   }
-  // Отрисовать активный период из кэша (без сети).
   function renderTable() {
     markPeriods();
+    updatedEl.textContent = lastSavedTs ? "Обновлено: " + fmtAgo(lastSavedTs) : "";
     if (!reportLoaded) { tableEl.innerHTML = "<div class='htw-rep-empty'>Нажмите ⟳ для загрузки</div>"; return; }
     const rows = (cache[period] && cache[period].rows) || [];
     if (!rows.length) { tableEl.innerHTML = "<div class='htw-rep-empty'>Нет данных за период</div>"; return; }
@@ -134,25 +148,24 @@ export function mountReport(body, api, cfg) {
           </tr>`).join("")}</tbody>
       </table>`;
   }
-  // ⟳ — загрузить данные по ВСЕМ периодам сразу и закэшировать.
+  // Единственный источник сетевого запроса отчёта — кнопка ⟳. Один запрос на все периоды.
   async function load() {
-    if (doc.hidden) return;                                            // окно плагина не видно
-    if (reportLoaded && Date.now() - lastReportAt < REPORT_COOLDOWN_MS) return; // rate-limit
-    markPeriods();
     refreshBtn.disabled = true;
     tableEl.innerHTML = "<div class='htw-rep-empty'>Загрузка…</div>";
-    let results;
-    try { results = await Promise.all(PERIODS.map((p) => api.report(p.key).catch(() => null))); }
-    catch (_) { results = null; }
+    let res;
+    try { res = await api.reportAll(); } catch (_) { res = null; }
     if (tab !== "report") { cooldownBtn(); return; }
-    PERIODS.forEach((p, i) => { cache[p.key] = results ? results[i] : null; });
-    reportLoaded = true;
-    lastReportAt = Date.now();
-    updatedEl.textContent = "Обновлено: " + fmtTime(new Date());
+    if (res && res.periods) {
+      Object.keys(cache).forEach((k) => delete cache[k]);
+      Object.assign(cache, res.periods);
+      reportLoaded = true;
+      lastSavedTs = Date.now();
+      try { win.localStorage.setItem(CACHE_KEY, JSON.stringify({ periods: cache, ts: lastSavedTs })); } catch (_) {}
+    }
     renderTable();
     cooldownBtn();
   }
-  // Блокируем кнопку на время кулдауна, затем возвращаем (визуальный rate-limit).
+  // Блокируем ⟳ на время кулдауна (визуальный rate-limit).
   function cooldownBtn() {
     refreshBtn.disabled = true;
     win.setTimeout(() => { refreshBtn.disabled = false; }, REPORT_COOLDOWN_MS);
@@ -193,16 +206,13 @@ export function mountReport(body, api, cfg) {
   // Переключение периода — только отображение из кэша, без сетевого запроса.
   root.querySelectorAll(".htw-rep-bar button[data-p]").forEach((b) =>
     b.addEventListener("click", () => { period = b.dataset.p; renderTable(); }));
-  refreshBtn.addEventListener("click", () => load());
+  refreshBtn.addEventListener("click", () => load()); // единственный источник запроса отчёта
   root.querySelector(".htw-mon-refresh").addEventListener("click", () => loadMon());
 
-  // Окно плагина исполняется на каждой загрузке страницы (глобальный плагин), но
-  // чаще всего невидимо. Грузим данные лишь когда оно реально показано — иначе
-  // фоновые boot'ы били бы /report на каждой навигации оператора.
+  // Мониторинг гасим/поднимаем по видимости; отчёт при boot'ах НЕ грузим — только по ⟳.
   doc.addEventListener("visibilitychange", () => {
     if (doc.hidden) { stopMon(); return; }
     if (tab === "mon") { loadMon(); startMon(); }
-    else if (tab === "report" && !reportLoaded) load();
   });
 
   showTab("report");

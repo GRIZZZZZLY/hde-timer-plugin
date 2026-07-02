@@ -170,6 +170,18 @@ test("GET /report period filter via since", async () => {
   assert.equal(week.body.since, 1000000 - 7 * 86400);
 });
 
+test("GET /report/all returns every period in one response", async () => {
+  const ctx = appWithClock(1000000);
+  await auth(request(ctx.app).post("/timers"))
+    .send({ operator_id: "1", ticket_url: "https://x/ru/ticket/5/a", ticket_label: "a", duration_sec: 60, operator_name: "Тест" }).expect(201);
+  const r = await auth(request(ctx.app).get("/report/all")).expect(200);
+  assert.deepEqual(Object.keys(r.body.periods).sort(), ["all", "month", "today", "week"]);
+  assert.equal(r.body.periods.all.since, 0);
+  assert.equal(r.body.periods.week.since, 1000000 - 7 * 86400);
+  assert.ok(r.body.periods.today.rows.length >= 1);
+  assert.equal(typeof r.body.now, "number");
+});
+
 test("POST /event/reply deletes creator timer on ticket, logs in_time, needs key", async () => {
   const ctx = appWithClock(1000);
   await auth(request(ctx.app).post("/timers"))
