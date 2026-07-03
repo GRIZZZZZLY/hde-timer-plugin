@@ -125,6 +125,9 @@ export function mountWidget(root, api, cfg) {
       await api.create({ operator_id: cfg.operatorId, ticket_url: t.url, ticket_label: t.label, duration_sec: durationSec, operator_name: cfg.operatorName || "" });
     }
     await refresh();
+    // Возобновить опрос: при 0→1 таймере лидер мог стоять (B). Если создавали не на
+    // лидере — разбудим его broadcast'ом, чтобы он снова начал опрашивать.
+    if (bc) { try { bc.postMessage({ type: "wake" }); } catch (_) {} }
   }
 
   root.querySelectorAll(".htw-q").forEach((b) =>
@@ -218,8 +221,8 @@ export function mountWidget(root, api, cfg) {
     schedulePoll();
   }
 
-  // Планируем следующий опрос: только лидер (E) и только видимая вкладка (B),
-  // интервал зависит от наличия таймеров (A/C). Всегда один активный таймер.
+  // Планируем следующий опрос: только лидер (E), только видимая вкладка и только
+  // при наличии таймеров (B) — иначе опрос стоит до создания/фокуса/wake. Всегда один таймер.
   function schedulePoll() {
     clearTimeout(pollTimer);
     if (!isLeader) return;
@@ -250,6 +253,7 @@ export function mountWidget(root, api, cfg) {
     const d = e.data || {};
     if (d.type === "timers") applyRemote(d);
     else if (d.type === "req" && isLeader) broadcastState(); // новая вкладка просит текущее состояние
+    else if (d.type === "wake" && isLeader) refresh().catch(() => {}); // где-то создали таймер — лидер возобновляет опрос
   };
 
   const leader = createLeader({

@@ -1,29 +1,27 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { nextPollDelay, backoffDelay, timersChanged, POLL_ACTIVE_MS, POLL_IDLE_MS, POLL_BACKOFF_MAX_MS } from "../src/poll.js";
+import { nextPollDelay, backoffDelay, timersChanged, POLL_ACTIVE_MS, POLL_BACKOFF_MAX_MS } from "../src/poll.js";
 
 test("hidden tab is never polled (B)", () => {
   assert.equal(nextPollDelay({ hidden: true, timerCount: 0 }), null);
   assert.equal(nextPollDelay({ hidden: true, timerCount: 5 }), null);
 });
 
-test("visible tab with timers uses active interval (A)", () => {
+test("visible tab with timers uses active interval", () => {
   assert.equal(nextPollDelay({ hidden: false, timerCount: 1 }), POLL_ACTIVE_MS);
   assert.equal(nextPollDelay({ hidden: false, timerCount: 9 }), POLL_ACTIVE_MS);
 });
 
-test("visible tab without timers uses idle interval (C)", () => {
-  assert.equal(nextPollDelay({ hidden: false, timerCount: 0 }), POLL_IDLE_MS);
+test("no timers → polling fully stops (B-stop)", () => {
+  assert.equal(nextPollDelay({ hidden: false, timerCount: 0 }), null);
 });
 
 test("active interval is far below the old 2s poll", () => {
   assert.ok(POLL_ACTIVE_MS >= 20000, "active poll must be >= 20s");
-  assert.ok(POLL_IDLE_MS >= POLL_ACTIVE_MS, "idle poll must be >= active");
 });
 
-test("custom active/idle overrides are honoured", () => {
-  assert.equal(nextPollDelay({ hidden: false, timerCount: 2, active: 5000, idle: 30000 }), 5000);
-  assert.equal(nextPollDelay({ hidden: false, timerCount: 0, active: 5000, idle: 30000 }), 30000);
+test("custom active override is honoured", () => {
+  assert.equal(nextPollDelay({ hidden: false, timerCount: 2, active: 5000 }), 5000);
 });
 
 test("backoffDelay: streak 0 = base, then doubles up to cap (D)", () => {

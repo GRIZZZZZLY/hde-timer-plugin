@@ -3,13 +3,15 @@
 // редкий, при наличии — умеренный. Пробуждение делает вызывающий код по
 // visibilitychange (мгновенный refresh при возврате на вкладку).
 export const POLL_ACTIVE_MS = 20000;    // есть таймеры, вкладка видима
-export const POLL_IDLE_MS = 60000;      // таймеров нет — опрашиваем редко
 export const POLL_BACKOFF_MAX_MS = 120000; // потолок при затяжной тишине (D)
 
 // Возвращает задержку до следующего опроса в мс, либо null — «не опрашивать».
-export function nextPollDelay({ hidden, timerCount, active = POLL_ACTIVE_MS, idle = POLL_IDLE_MS }) {
-  if (hidden) return null;                    // B: вкладка в фоне — 0 запросов
-  return timerCount > 0 ? active : idle;      // A: умеренно / C: редко без таймеров
+// null при: скрытой вкладке (B-visibility) или отсутствии таймеров (B-stop) —
+// без активных таймеров ждать нечего, опрос возобновляется по созданию/фокусу/broadcast.
+export function nextPollDelay({ hidden, timerCount, active = POLL_ACTIVE_MS }) {
+  if (hidden) return null;
+  if (timerCount <= 0) return null;
+  return active;
 }
 
 // D: список не меняется unchangedStreak опросов подряд → растягиваем интервал
