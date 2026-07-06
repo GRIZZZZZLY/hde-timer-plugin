@@ -25,11 +25,12 @@ test("custom active override is honoured", () => {
 });
 
 test("backoffDelay: streak 0 = base, then doubles up to cap (D)", () => {
-  assert.equal(backoffDelay(POLL_ACTIVE_MS, 0), POLL_ACTIVE_MS);      // 20s
-  assert.equal(backoffDelay(POLL_ACTIVE_MS, 1), 40000);              // 40s
-  assert.equal(backoffDelay(POLL_ACTIVE_MS, 2), 80000);             // 80s
-  assert.equal(backoffDelay(POLL_ACTIVE_MS, 3), POLL_BACKOFF_MAX_MS); // 160s → cap 120s
-  assert.equal(backoffDelay(POLL_ACTIVE_MS, 99), POLL_BACKOFF_MAX_MS); // не переполняется
+  assert.equal(backoffDelay(10000, 0), 10000);   // база
+  assert.equal(backoffDelay(10000, 1), 20000);   // ×2
+  assert.equal(backoffDelay(10000, 2), 40000);   // ×4
+  assert.equal(backoffDelay(10000, 3), 80000);   // ×8
+  assert.equal(backoffDelay(10000, 4), POLL_BACKOFF_MAX_MS); // 160с → потолок 120с
+  assert.equal(backoffDelay(10000, 99), POLL_BACKOFF_MAX_MS); // не переполняется
 });
 
 test("backoffDelay: null base (hidden) stays null", () => {
