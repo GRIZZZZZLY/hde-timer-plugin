@@ -64,6 +64,8 @@ const STYLE = `
 .htw-actions button.htw-on{color:#1a6a7c;background:#e8f1f4;box-shadow:inset 0 0 0 1px #9cc6d0}
 .htw-ack{border:none;background:#c62828;color:#fff;border-radius:14px;font-size:11px;font-weight:600;padding:2px 10px;cursor:pointer;white-space:nowrap}
 .htw-ack:hover{background:#a82020}
+.htw-ext{border:1px solid #cfe0e5;background:#f4f9fa;color:#1a6a7c;border-radius:14px;font-size:11px;font-weight:600;padding:1px 8px;cursor:pointer;white-space:nowrap}
+.htw-ext:hover{background:#23869b;border-color:#23869b;color:#fff}
 .htw-bar{position:absolute;left:10px;right:10px;bottom:4px;height:3px;border-radius:3px;background:#edf2f4;overflow:hidden}
 .htw-bar i{display:block;height:100%;background:var(--c,#23869b);border-radius:3px}
 .htw-empty{border:1.5px dashed #cfdde2;border-radius:8px;padding:14px 12px;text-align:center;color:#8fa2ab;font-size:12px;margin-top:4px}

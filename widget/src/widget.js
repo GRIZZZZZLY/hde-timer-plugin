@@ -220,6 +220,10 @@ export function mountWidget(root, api, cfg) {
       const next = t && t.autoopen ? 0 : 1;
       if (next === 0) opened.delete(id);
       await api.action(id, "autoopen", { autoopen: next });
+    } else if (act === "extend") {
+      fired.delete(id);
+      opened.delete(id);
+      await api.action(id, "extend", { extend_sec: 300 });
     } else if (act === "pause") {
       await api.action(id, card.dataset.state === "paused" ? "resume" : "pause");
     } else if (act === "reset") {
@@ -374,6 +378,7 @@ export function mountWidget(root, api, cfg) {
       </div>
       <div class="htw-meta">
         <span>${meta}</span>
+        <button data-act="extend" class="htw-ext" title="продлить на 5 минут" aria-label="продлить на 5 минут">+5м</button>
         ${overdue && !t.acked ? `<button data-act="ack" class="htw-ack" title="понял, снять сигнал">Погасить ✓</button>` : ""}
         <span class="htw-actions">
           <button data-act="open" class="${t.autoopen ? "htw-on" : ""}" title="${t.autoopen ? "автопереход за 1 мин: ВКЛ" : "автопереход за 1 мин: выкл"}" aria-label="автопереход за 1 мин">↪</button>
