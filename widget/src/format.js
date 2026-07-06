@@ -48,3 +48,13 @@ export function fmtDur(sec) {
   const mm = m % 60;
   return mm ? `${h} ч ${mm} мин` : `${h} ч`;
 }
+
+// "10, 15,30" → [10,15,30]: 1–4 целых минут 1..1440, иначе null (возьмётся дефолт)
+export function parsePresets(raw) {
+  if (typeof raw !== "string" || !raw.trim()) return null;
+  const parts = raw.split(",").map((s) => s.trim());
+  if (parts.length > 4) return null;
+  const nums = parts.map((p) => (/^\d+$/.test(p) ? Number(p) : NaN));
+  if (nums.some((n) => !Number.isInteger(n) || n < 1 || n > 1440)) return null;
+  return nums;
+}

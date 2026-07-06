@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseHHMM, formatHMS, colorFor, remainingOf, clockAt, progressPct, fmtDur } from "../src/format.js";
+import { parseHHMM, formatHMS, colorFor, remainingOf, clockAt, progressPct, fmtDur, parsePresets } from "../src/format.js";
 
 test("parseHHMM parses HH:MM to seconds, rejects junk", () => {
   assert.equal(parseHHMM("00:30"), 1800);
@@ -53,4 +53,18 @@ test("fmtDur renders minutes and hours", () => {
   assert.equal(fmtDur(900), "15 мин");
   assert.equal(fmtDur(3600), "1 ч");
   assert.equal(fmtDur(5400), "1 ч 30 мин");
+});
+
+test("parsePresets: comma string -> 1..4 ints within 1..1440, else null", () => {
+  assert.deepEqual(parsePresets("10,15,30"), [10, 15, 30]);
+  assert.deepEqual(parsePresets(" 5 , 45 "), [5, 45]);
+  assert.deepEqual(parsePresets("90"), [90]);
+  assert.deepEqual(parsePresets("1,2,3,4"), [1, 2, 3, 4]);
+  assert.equal(parsePresets("1,2,3,4,5"), null); // больше 4
+  assert.equal(parsePresets("0,10"), null);      // меньше 1
+  assert.equal(parsePresets("10,1441"), null);   // больше 1440
+  assert.equal(parsePresets("10.5"), null);      // дробное
+  assert.equal(parsePresets("abc"), null);
+  assert.equal(parsePresets(""), null);
+  assert.equal(parsePresets(null), null);
 });
