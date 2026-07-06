@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>HDE Timer — варианты UI</title>
+<style>
+  :root{
+    --teal:#23869b; --teal-d:#1a6a7c;
+    --green:#2e7d32; --yellow:#f9a825; --red:#c62828;
+    --mono:ui-monospace,"Cascadia Mono",Consolas,"SF Mono",monospace;
+    --sans:"Segoe UI",system-ui,-apple-system,sans-serif;
+  }
+  body{margin:0;background:#eef1f3;font:14px/1.5 var(--sans);color:#1d2b33;padding:28px 32px 60px}
+  h1{font-size:22px;margin:0 0 4px}
+  .sub{color:#5a6b74;margin:0 0 28px;font-size:13px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:28px;align-items:start;max-width:1220px}
+  .col h2{font-size:15px;margin:0 0 2px}
+  .col .note{font-size:12px;color:#5a6b74;margin:0 0 12px;min-height:54px}
+  .tick{font-variant-numeric:tabular-nums}
+
+  /* ══════════ ВАРИАНТ A — HDE Native Pro (светлый, в тон админки) ══════════ */
+  .wA{width:300px;background:#fff;border:1px solid #d8e2e6;border-radius:10px;overflow:hidden;
+      box-shadow:0 6px 20px rgba(20,60,72,.10);font:13px var(--sans)}
+  .wA-head{background:linear-gradient(180deg,var(--teal),var(--teal-d));color:#fff;padding:8px 12px;
+      display:flex;justify-content:space-between;align-items:center}
+  .wA-head b{font-size:13px;letter-spacing:.2px}
+  .wA-sum{display:flex;gap:5px;font-size:11px}
+  .wA-sum span{background:rgba(255,255,255,.16);border-radius:20px;padding:1px 8px}
+  .wA-sum .ov{background:#e05252}
+  .wA-body{padding:10px 12px 12px}
+  .wA-ticket{font-size:12px;margin-bottom:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .wA-ticket a{color:var(--teal);font-weight:600;text-decoration:none}
+  .wA-quick{display:flex;gap:6px;margin-bottom:12px}
+  .wA-chip{flex:1;border:1px solid #cfe0e5;background:#f4f9fa;color:var(--teal-d);border-radius:20px;
+      padding:5px 0;text-align:center;font-size:12px;font-weight:600;cursor:pointer;transition:.15s}
+  .wA-chip:hover{background:var(--teal);border-color:var(--teal);color:#fff}
+  .wA-chip.alt{flex:1.2}
+  .wA-groups{font-size:10.5px;font-weight:700;letter-spacing:.7px;color:#8fa2ab;text-transform:uppercase;margin:10px 0 5px}
+  .wA-card{position:relative;border:1px solid #e3ecef;border-radius:8px;padding:8px 10px 10px;margin-bottom:7px;background:#fff}
+  .wA-card::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:3px;background:var(--c)}
+  .wA-card.overdue{background:#fdf3f3;border-color:#f2d4d4}
+  .wA-r1{display:flex;align-items:baseline;gap:8px}
+  .wA-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#2a3b44;font-weight:600;font-size:12.5px}
+  .wA-time{font:700 17px/1 var(--mono);color:var(--c)}
+  .wA-r2{display:flex;align-items:center;gap:8px;margin-top:3px;font-size:11px;color:#7d8f98}
+  .wA-acts{margin-left:auto;display:flex;gap:2px;opacity:0;transition:.15s}
+  .wA-card:hover .wA-acts{opacity:1}
+  .wA-acts button{border:none;background:none;cursor:pointer;font-size:13px;color:#5a6b74;padding:0 4px;border-radius:4px}
+  .wA-acts button:hover{background:#e8f1f4;color:var(--teal-d)}
+  .wA-ack{border:none;background:var(--red);color:#fff;border-radius:14px;font-size:11px;font-weight:600;
+      padding:2px 10px;cursor:pointer;margin-left:auto}
+  .wA-bar{position:absolute;left:10px;right:10px;bottom:4px;height:3px;border-radius:3px;background:#edf2f4;overflow:hidden}
+  .wA-bar i{display:block;height:100%;width:var(--p);background:var(--c);border-radius:3px;transition:width 1s linear}
+  .wA-empty{border:1.5px dashed #cfdde2;border-radius:8px;padding:14px 12px;text-align:center;color:#8fa2ab;font-size:12px;margin-top:6px}
+
+  /* ══════════ ВАРИАНТ B — Dark Chrono (тёмный, кольца прогресса) ══════════ */
+  .wB{width:300px;background:linear-gradient(180deg,#14212a,#0e181f);border:1px solid #223441;border-radius:12px;
+      overflow:hidden;color:#d7e3ea;font:13px var(--sans);box-shadow:0 10px 30px rgba(0,0,0,.35)}
+  .wB-head{padding:9px 13px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #1d2f3a}
+  .wB-head b{font-size:12.5px;letter-spacing:1.4px;text-transform:uppercase;color:#9fd4e0}
+  .wB-sum{font:600 11px var(--mono);color:#6c8593}
+  .wB-sum em{font-style:normal;color:#ff7a7a}
+  .wB-body{padding:11px 13px 13px}
+  .wB-quick{display:flex;gap:6px;margin-bottom:12px}
+  .wB-chip{flex:1;border:1px solid #2c4552;background:transparent;color:#8fc7d4;border-radius:6px;
+      padding:5px 0;text-align:center;font:600 12px var(--mono);cursor:pointer;transition:.15s}
+  .wB-chip:hover{background:#9fd4e0;color:#0e181f;border-color:#9fd4e0}
+  .wB-card{display:flex;align-items:center;gap:11px;background:#182833;border:1px solid #223744;
+      border-radius:9px;padding:8px 11px;margin-bottom:7px}
+  .wB-card.overdue{border-color:#5c2b2b;box-shadow:0 0 14px rgba(214,69,69,.25), inset 0 0 20px rgba(214,69,69,.06)}
+  .wB-ring{width:38px;height:38px;border-radius:50%;flex:none;display:grid;place-items:center;
+      background:conic-gradient(var(--c) calc(var(--p)), #24333d 0)}
+  .wB-ring i{width:29px;height:29px;border-radius:50%;background:#182833;display:grid;place-items:center;
+      font-style:normal;font-size:12px}
+  .wB-mid{flex:1;min-width:0}
+  .wB-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:#bfd2db}
+  .wB-time{font:700 18px/1.2 var(--mono);letter-spacing:.5px;color:var(--c)}
+  .wB-until{font-size:10.5px;color:#66808e}
+  .wB-acts{display:flex;flex-direction:column;gap:3px;opacity:0;transition:.15s}
+  .wB-card:hover .wB-acts{opacity:1}
+  .wB-acts button{border:none;background:#223744;color:#9db7c2;width:22px;height:22px;border-radius:5px;cursor:pointer;font-size:11px}
+  .wB-acts button:hover{background:#2d4656;color:#fff}
+  .wB-group{font:600 10px var(--mono);letter-spacing:1.6px;color:#4f6a77;text-transform:uppercase;margin:10px 0 5px}
+
+  /* ══════════ ВАРИАНТ C — Gauge (полоса-индикатор во всю карточку) ══════════ */
+  .wC{width:300px;background:#fbfbf9;border:1px solid #e2e0d8;border-radius:10px;overflow:hidden;
+      font:13px var(--sans);box-shadow:0 6px 18px rgba(60,55,40,.10)}
+  .wC-head{background:#2f3a40;color:#fff;padding:8px 12px;display:flex;justify-content:space-between;align-items:center}
+  .wC-head b{font-size:13px}
+  .wC-body{padding:10px 12px 12px}
+  .wC-quick{display:flex;gap:6px;margin-bottom:12px}
+  .wC-chip{flex:1;border:none;background:#eceae3;color:#3c4a52;border-radius:7px;padding:6px 0;text-align:center;
+      font-weight:600;font-size:12px;cursor:pointer}
+  .wC-chip:hover{background:#2f3a40;color:#fff}
+  .wC-gauge{position:relative;height:46px;border-radius:9px;background:#efedE6;overflow:hidden;margin-bottom:8px;cursor:default}
+  .wC-fill{position:absolute;inset:0;width:var(--p);background:var(--c);opacity:.22;transition:width 1s linear}
+  .wC-gauge.paused .wC-fill{background:repeating-linear-gradient(45deg,var(--c),var(--c) 6px,transparent 6px,transparent 12px)}
+  .wC-in{position:absolute;inset:0;display:flex;align-items:center;gap:10px;padding:0 12px}
+  .wC-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;font-size:12.5px;color:#333f45}
+  .wC-time{font:800 19px/1 var(--mono);color:var(--c)}
+  .wC-sub{position:absolute;left:12px;bottom:3px;font-size:9.5px;color:#98948a;letter-spacing:.3px}
+  .wC-gauge.overdue{animation:wCpulse 1.6s ease-in-out infinite}
+  @keyframes wCpulse{50%{box-shadow:inset 0 0 0 2px var(--red)}}
+
+  /* ══════════ Отчёт: мини-бары ══════════ */
+  .rep{max-width:640px;background:#fff;border:1px solid #d8e2e6;border-radius:10px;padding:16px 18px;margin-top:40px}
+  .rep h2{font-size:15px;margin:0 0 12px}
+  .rep table{border-collapse:collapse;width:100%;font-size:12.5px}
+  .rep th{text-align:left;color:#7d8f98;font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.5px;
+      border-bottom:2px solid #e3ecef;padding:4px 8px}
+  .rep td{padding:7px 8px;border-bottom:1px solid #eef3f5}
+  .rep .num{text-align:right;font-variant-numeric:tabular-nums;width:70px}
+  .repbar{display:flex;height:8px;border-radius:4px;overflow:hidden;background:#eef3f5;min-width:120px}
+  .repbar i{display:block}
+  .repbar .ok{background:#69b473}
+  .repbar .ex{background:#d66a6a}
+  .pct{font-weight:700}
+  .pct.good{color:var(--green)} .pct.bad{color:var(--red)}
+</style>
+</head>
+<body>
+<h1>HDE Timer — варианты редизайна виджета</h1>
+<p class="sub">Все три варианта — те же функции и та же сетевая логика (0 новых запросов). Данные ниже «живые»: секунды тикают, полосы/кольца двигаются. Шрифты — системные стеки (CSP админки внешние не пустит), цифры — моноширинные табличные.</p>
+
+<div class="grid">
+
+  <!-- ═══ A ═══ -->
+  <div class="col">
+    <h2>A. «HDE Native Pro»</h2>
+    <p class="note">Эволюция текущего: тот же teal, но карточки с прогресс-полосой, крупные цифры, «до ЧЧ:ММ», действия по hover, явная кнопка «Погасить», нормальный empty-state. Минимальный риск, выглядит родным для админки.</p>
+    <div class="wA">
+      <div class="wA-head">
+        <b>⏱ Таймеры</b>
+        <span class="wA-sum"><span class="ov">1 проср.</span><span>2 идёт</span></span>
+      </div>
+      <div class="wA-body">
+        <div class="wA-ticket"><a href="#">#4812 · Не приходит чек ККМ после оплаты</a></div>
+        <div class="wA-quick">
+          <button class="wA-chip">10м</button><button class="wA-chip">15м</button>
+          <button class="wA-chip">30м</button><button class="wA-chip alt">чч:мм</button>
+        </div>
+        <div class="wA-groups">Просрочено · 1</div>
+        <div class="wA-card overdue" style="--c:var(--red);--p:100%">
+          <div class="wA-r1"><span class="wA-label">#4790 · Возврат по терминалу</span>
+            <span class="wA-time tick" data-rem="-133" data-dur="900">−2:13</span></div>
+          <div class="wA-r2"><span>истёк в 14:05</span><button class="wA-ack">Погасить ✓</button></div>
+        </div>
+        <div class="wA-groups">Идёт · 2</div>
+        <div class="wA-card" style="--c:var(--green);--p:47%">
+          <div class="wA-r1"><span class="wA-label">#4812 · Не приходит чек ККМ</span>
+            <span class="wA-time tick" data-rem="452" data-dur="900">7:32</span></div>
+          <div class="wA-r2"><span>до 14:35 · из 15 мин</span>
+            <span class="wA-acts"><button title="автопереход">↪</button><button title="пауза">⏸</button><button title="сброс">⟲</button><button title="удалить">✕</button></span></div>
+          <div class="wA-bar"><i></i></div>
+        </div>
+        <div class="wA-card" style="--c:var(--yellow);--p:12%">
+          <div class="wA-r1"><span class="wA-label">#4801 · Смена реквизитов ИП</span>
+            <span class="wA-time tick" data-rem="214" data-dur="1800">3:34</span></div>
+          <div class="wA-r2"><span>до 14:31 · из 30 мин</span>
+            <span class="wA-acts"><button>↪</button><button>⏸</button><button>⟲</button><button>✕</button></span></div>
+          <div class="wA-bar"><i></i></div>
+        </div>
+        <div class="wA-empty">Нет таймеров на паузе.<br>Откройте тикет и нажмите 10м / 15м / 30м</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ B ═══ -->
+  <div class="col">
+    <h2>B. «Dark Chrono»</h2>
+    <p class="note">Тёмная панель-хронометр: кольца прогресса, моно-цифры, красное свечение у просроченных. Самый запоминающийся; контрастирует со светлой админкой — это и плюс (виден боковым зрением), и минус (чужеродный).</p>
+    <div class="wB">
+      <div class="wB-head"><b>Таймеры</b><span class="wB-sum"><em>1</em> / 2 / 1</span></div>
+      <div class="wB-body">
+        <div class="wB-quick">
+          <button class="wB-chip">+10</button><button class="wB-chip">+15</button>
+          <button class="wB-chip">+30</button><button class="wB-chip">чч:мм</button>
+        </div>
+        <div class="wB-card overdue" style="--c:#ff6b6b;--p:100%">
+          <span class="wB-ring"><i>!</i></span>
+          <span class="wB-mid">
+            <span class="wB-label">#4790 · Возврат по терминалу</span>
+            <span class="wB-time tick" data-rem="-133">−2:13</span>
+            <span class="wB-until">истёк в 14:05 — клиент ждёт</span>
+          </span>
+          <span class="wB-acts"><button>✓</button><button>✕</button></span>
+        </div>
+        <div class="wB-card" style="--c:#63d38a;--p:47%">
+          <span class="wB-ring"><i>47</i></span>
+          <span class="wB-mid">
+            <span class="wB-label">#4812 · Не приходит чек ККМ</span>
+            <span class="wB-time tick" data-rem="452">7:32</span>
+            <span class="wB-until">до 14:35</span>
+          </span>
+          <span class="wB-acts"><button>⏸</button><button>✕</button></span>
+        </div>
+        <div class="wB-card" style="--c:#f2c14e;--p:88%">
+          <span class="wB-ring"><i>⏸</i></span>
+          <span class="wB-mid">
+            <span class="wB-label">#4795 · Ошибка синхронизации</span>
+            <span class="wB-time" style="opacity:.7">15:00</span>
+            <span class="wB-until">на паузе 22 мин</span>
+          </span>
+          <span class="wB-acts"><button>▶</button><button>✕</button></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ C ═══ -->
+  <div class="col">
+    <h2>C. «Gauge» — полоса-топливо</h2>
+    <p class="note">Каждый таймер — большая полоса: заливка тает со временем, цвет зелёный→жёлтый→красный. Состояние всех таймеров читается за полсекунды даже краем глаза. Пауза — штриховка, просрочка — пульс рамки.</p>
+    <div class="wC">
+      <div class="wC-head"><b>⏱ Таймеры</b><span style="font-size:11px;opacity:.8">3 активных</span></div>
+      <div class="wC-body">
+        <div class="wC-quick">
+          <button class="wC-chip">10 мин</button><button class="wC-chip">15 мин</button>
+          <button class="wC-chip">30 мин</button><button class="wC-chip">🕐</button>
+        </div>
+        <div class="wC-gauge overdue" style="--c:var(--red);--p:100%">
+          <span class="wC-fill"></span>
+          <span class="wC-in"><span class="wC-label">#4790 · Возврат по терминалу</span>
+            <span class="wC-time tick" data-rem="-133">−2:13</span></span>
+          <span class="wC-sub">ПРОСРОЧЕН · истёк в 14:05</span>
+        </div>
+        <div class="wC-gauge" style="--c:var(--green);--p:47%">
+          <span class="wC-fill"></span>
+          <span class="wC-in"><span class="wC-label">#4812 · Не приходит чек ККМ</span>
+            <span class="wC-time tick" data-rem="452" data-dur="900">7:32</span></span>
+          <span class="wC-sub">до 14:35 · из 15 мин</span>
+        </div>
+        <div class="wC-gauge paused" style="--c:var(--yellow);--p:88%">
+          <span class="wC-fill"></span>
+          <span class="wC-in"><span class="wC-label">#4795 · Ошибка синхронизации</span>
+            <span class="wC-time" style="color:#a08a2e">15:00 ⏸</span></span>
+          <span class="wC-sub">НА ПАУЗЕ · 22 мин</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ Отчёт ═══ -->
+<div class="rep">
+  <h2>Бонус: отчёт с мини-барами (вместо голой таблицы)</h2>
+  <table>
+    <thead><tr><th>Оператор</th><th class="num">Создано</th><th>Вовремя / просрочено</th><th class="num">% вовремя</th></tr></thead>
+    <tbody>
+      <tr><td>Иванова А.</td><td class="num">34</td>
+        <td><span class="repbar"><i class="ok" style="width:88%"></i><i class="ex" style="width:12%"></i></span></td>
+        <td class="num pct good">88%</td></tr>
+      <tr><td>Петров К.</td><td class="num">27</td>
+        <td><span class="repbar"><i class="ok" style="width:63%"></i><i class="ex" style="width:37%"></i></span></td>
+        <td class="num pct bad">63%</td></tr>
+      <tr><td>Сидорова М.</td><td class="num">19</td>
+        <td><span class="repbar"><i class="ok" style="width:95%"></i><i class="ex" style="width:5%"></i></span></td>
+        <td class="num pct good">95%</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<script>
+  // живой отсчёт демо-цифр + прогресс полос/колец
+  function fmt(s){var n=Math.abs(s),m=Math.floor(n/60),ss=n%60;return (s<0?"−":"")+m+":"+String(ss).padStart(2,"0");}
+  setInterval(function(){
+    document.querySelectorAll(".tick[data-rem]").forEach(function(el){
+      var r=parseInt(el.dataset.rem,10)-1; el.dataset.rem=r; el.textContent=fmt(r);
+      var d=parseInt(el.dataset.dur,10);
+      if(d>0){var host=el.closest("[style*='--p']");
+        if(host&&r>0)host.style.setProperty("--p",Math.max(0,Math.round(r/d*100))+"%");}
+    });
+  },1000);
+</script>
+</body>
+</html>

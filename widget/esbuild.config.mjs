@@ -32,3 +32,8 @@ const template = readFileSync("plugin.template.html", "utf8");
 const html = template.replace("/*__BUNDLE__*/", () => bundle); // функция — чтобы $-последовательности в бандле не интерпретировались
 writeFileSync("../plugin/plugin.html", html);
 console.log("generated ../plugin/plugin.html (" + html.length + " bytes)");
+
+// dev-стенд: тот же plugin.html, но с фейковым HDE (docs/dev-harness.html → iframe).
+const frame = '<script src="dev-hde-stub.js"></script>\n' + html;
+writeFileSync("../docs/dev-harness-frame.html", frame);
+console.log("generated ../docs/dev-harness-frame.html");

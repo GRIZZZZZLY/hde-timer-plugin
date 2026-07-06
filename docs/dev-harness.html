@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>HDE Timer — dev-стенд (фейковая админка)</title>
+<style>
+  body{margin:0;font:14px "Segoe UI",system-ui,sans-serif;background:#f0f2f4;color:#222;display:grid;
+       grid-template-columns:200px 1fr 320px;min-height:100vh}
+  .nav{background:#1d2b33;color:#c9d6dc;padding:16px 0}
+  .nav a{display:block;color:inherit;text-decoration:none;padding:8px 18px;font-size:13px}
+  .nav a:hover{background:#2a3b44}
+  .main{padding:24px 28px}
+  .ticket-detail__title h1{font-size:19px;margin:0 0 6px}
+  .muted{color:#7d8f98;font-size:12px}
+  .msg{background:#fff;border:1px solid #e0e6e9;border-radius:8px;padding:14px 16px;margin-top:16px;max-width:640px}
+  .side{background:#fff;border-left:1px solid #e0e6e9;padding:16px}
+  .side h3{font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:#8fa2ab;margin:0 0 8px}
+  .ticket-tags{margin-bottom:16px}
+  .plugin-frame{position:fixed;left:16px;bottom:16px;width:560px;height:380px;border:1px solid #cfd8dc;
+       border-radius:8px;background:#fff;box-shadow:0 8px 24px rgba(0,0,0,.18)}
+  .plugin-frame iframe{width:100%;height:100%;border:0;border-radius:8px}
+  .hint{position:fixed;right:16px;bottom:16px;max-width:300px;background:#fff8e6;border:1px solid #f0dfae;
+       border-radius:8px;padding:10px 12px;font-size:12px;color:#6b5d1f}
+</style>
+<script id="menuAppInitialState" type="application/json">{"currentUser":{"userId":"98.0"}}</script>
+</head>
+<body>
+  <div class="nav">
+    <a href="#/ticket/4812">Тикеты</a>
+    <a href="#">Таймеры</a>
+    <a href="#">Отчёты</a>
+  </div>
+  <div class="main">
+    <div class="ticket-detail__title"><h1>Не приходит чек ККМ после оплаты</h1></div>
+    <div class="muted">Тикет #4812 · открыт 32 мин назад · AIPOS</div>
+    <div class="msg">Клиент: «После обновления кассы чек не уходит в ОФД, ошибка 402. Помогите срочно, смена не закрывается.»</div>
+    <div class="msg">Это фейковая страница админки HDE. Виджет таймеров монтируется в правый сайдбар (под «Метки»), окно плагина (отчёт) — во фрейме слева внизу. Все запросы перехватывает docs/dev-hde-stub.js — реальный HDE не трогается.</div>
+  </div>
+  <div class="side">
+    <div class="ticket-tags"><h3>Метки</h3><span class="muted">касса, офд</span></div>
+  </div>
+  <div class="plugin-frame"><iframe src="dev-harness-frame.html"></iframe></div>
+  <div class="hint">Смена «текущего тикета» — клик по «Тикеты» в меню (меняет #/ticket/…). Просроченный таймер уже в списке: смотри мигание, «Погасить ✓» и звук.</div>
+  <script>if (!/\/ticket\/\d+/.test(location.hash)) location.hash = "#/ticket/4812";</script>
+</body>
+</html>
