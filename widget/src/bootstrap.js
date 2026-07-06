@@ -66,6 +66,14 @@ const STYLE = `
 .htw-ack:hover{background:#a82020}
 .htw-ext{border:1px solid #cfe0e5;background:#f4f9fa;color:#1a6a7c;border-radius:14px;font-size:11px;font-weight:600;padding:1px 8px;cursor:pointer;white-space:nowrap}
 .htw-ext:hover{background:#23869b;border-color:#23869b;color:#fff}
+.htw-note{font-size:11px;color:#7d8f98;font-style:italic;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
+.htw-note-edit{background:#f4f9fa;border:1px solid #d6e6ea;border-radius:8px;padding:8px 10px;margin-bottom:8px;font-size:12px}
+.htw-note-edit[hidden]{display:none}
+.htw-note-title{margin-bottom:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#33424a;font-weight:600}
+.htw-note-row{display:flex;gap:6px}
+.htw-note-in{flex:1;min-width:0;padding:4px 8px;border:1px solid #cfe0e5;border-radius:6px;font:inherit}
+.htw-note-save{background:#23869b;color:#fff;border:none;border-radius:6px;padding:4px 10px;cursor:pointer}
+.htw-note-cancel{background:none;border:1px solid #cfe0e5;color:#5a6b74;border-radius:6px;padding:4px 10px;cursor:pointer}
 .htw-bar{position:absolute;left:10px;right:10px;bottom:4px;height:3px;border-radius:3px;background:#edf2f4;overflow:hidden}
 .htw-bar i{display:block;height:100%;background:var(--c,#23869b);border-radius:3px}
 .htw-empty{border:1.5px dashed #cfdde2;border-radius:8px;padding:14px 12px;text-align:center;color:#8fa2ab;font-size:12px;margin-top:4px}

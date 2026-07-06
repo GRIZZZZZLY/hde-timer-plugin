@@ -70,6 +70,14 @@ export function mountWidget(root, api, cfg) {
           <button class="htw-c-no">Отмена</button>
         </div>
       </div>
+      <div class="htw-note-edit" hidden>
+        <div class="htw-note-title"></div>
+        <div class="htw-note-row">
+          <input class="htw-note-in" type="text" maxlength="200" placeholder="заметка" />
+          <button class="htw-note-save" title="сохранить">✓</button>
+          <button class="htw-note-cancel" title="отмена">✕</button>
+        </div>
+      </div>
       <div class="htw-attime" hidden>
         <div class="htw-attime-row">
           <input type="time" class="htw-time-in" />
@@ -166,6 +174,34 @@ export function mountWidget(root, api, cfg) {
   });
   $(".htw-c-no").addEventListener("click", () => { pendingExtend = null; confirmBox.hidden = true; });
 
+  // ── заметки: редактор над списком (карточки перерисовываются каждую секунду,
+  // поэтому input внутри карточки жил бы меньше секунды) ──────────────────────
+  const notePanel = $(".htw-note-edit");
+  const noteTitle = $(".htw-note-title");
+  const noteIn = $(".htw-note-in");
+  let noteEditId = null;
+  function openNoteEditor(t) {
+    noteEditId = t.id;
+    noteTitle.textContent = `Заметка к «${t.ticket_label}»`;
+    noteIn.value = t.note || "";
+    notePanel.hidden = false;
+    noteIn.focus();
+  }
+  function closeNoteEditor() { noteEditId = null; notePanel.hidden = true; }
+  async function saveNote() {
+    const id = noteEditId;
+    closeNoteEditor();
+    if (id == null) return;
+    await api.action(id, "note", { note: noteIn.value.trim() });
+    await refresh();
+  }
+  $(".htw-note-save").addEventListener("click", saveNote);
+  $(".htw-note-cancel").addEventListener("click", closeNoteEditor);
+  noteIn.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") saveNote();
+    else if (e.key === "Escape") closeNoteEditor();
+  });
+
   root.querySelectorAll(".htw-q").forEach((b) =>
     b.addEventListener("click", () => doAdd(Number(b.dataset.min) * 60)));
 
@@ -215,6 +251,10 @@ export function mountWidget(root, api, cfg) {
     if (!act) return;
     if (act === "ack") {
       await api.action(id, "ack");
+    } else if (act === "note-edit") {
+      const t = timers.find((x) => x.id === id);
+      if (t) openNoteEditor(t);
+      return; // локальное действие, без сети и refresh
     } else if (act === "open") {
       const t = timers.find((x) => x.id === id);
       const next = t && t.autoopen ? 0 : 1;
@@ -376,11 +416,13 @@ export function mountWidget(root, api, cfg) {
         <a class="htw-label" href="${escapeAttr(t.ticket_url)}" target="_blank" rel="noopener" title="${escapeAttr(t.ticket_label)}">${escapeHtml(t.ticket_label)}</a>
         <span class="htw-time-val">${formatHMS(rem)}${t.state === "paused" ? " ⏸" : ""}</span>
       </div>
+      ${t.note ? `<div class="htw-note" title="${escapeAttr(t.note)}">${escapeHtml(t.note)}</div>` : ""}
       <div class="htw-meta">
         <span>${meta}</span>
         <button data-act="extend" class="htw-ext" title="продлить на 5 минут" aria-label="продлить на 5 минут">+5м</button>
         ${overdue && !t.acked ? `<button data-act="ack" class="htw-ack" title="понял, снять сигнал">Погасить ✓</button>` : ""}
         <span class="htw-actions">
+          <button data-act="note-edit" title="заметка" aria-label="заметка">✎</button>
           <button data-act="open" class="${t.autoopen ? "htw-on" : ""}" title="${t.autoopen ? "автопереход за 1 мин: ВКЛ" : "автопереход за 1 мин: выкл"}" aria-label="автопереход за 1 мин">↪</button>
           <button data-act="pause" title="${t.state === "paused" ? "продолжить" : "пауза"}" aria-label="${t.state === "paused" ? "продолжить" : "пауза"}">${t.state === "paused" ? "▶" : "⏸"}</button>
           <button data-act="reset" title="сброс к исходному" aria-label="сброс к исходному">⟲</button>
