@@ -192,6 +192,7 @@ export function mountWidget(root, api, cfg) {
     const id = noteEditId;
     closeNoteEditor();
     if (id == null) return;
+    if (!timers.some((x) => x.id === id)) { showToast("Таймер уже снят — заметка не сохранена"); return; }
     await api.action(id, "note", { note: noteIn.value.trim() });
     await refresh();
   }
