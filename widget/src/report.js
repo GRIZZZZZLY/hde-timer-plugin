@@ -1,3 +1,5 @@
+import { parsePresets } from "./format.js";
+
 const PERIODS = [
   { key: "today", label: "Сегодня" },
   { key: "week", label: "Неделя" },
@@ -41,6 +43,10 @@ html,body{margin:0}
 .htw-rep-toggle input{margin:0}
 .htw-rep-big{font-size:14px;font-weight:bold;margin:4px 0 8px}
 .htw-rep-hint{color:#666;font-size:11px;margin-top:8px}
+.htw-set-group{margin:14px 0 4px;font-weight:bold;font-size:12px;color:#555}
+.htw-set-row{display:flex;flex-direction:column;gap:6px;margin:14px 0;max-width:340px}
+.htw-set-row input{padding:4px 8px;border:1px solid #cfe0e5;border-radius:6px;font:inherit}
+.htw-set-row button{align-self:flex-start;background:#23869b;color:#fff;border:none;border-radius:4px;padding:4px 12px;cursor:pointer}
 `;
 
 export function mountReport(body, api, cfg) {
@@ -94,6 +100,15 @@ export function mountReport(body, api, cfg) {
 
     <div class="htw-pane" data-pane="settings" hidden>
       <label class="htw-rep-toggle"><input type="checkbox" class="htw-rep-enable"> Показывать виджет таймеров в сайдбаре</label>
+      <div class="htw-set-row">
+        <label>Быстрые кнопки, мин (через запятую, до 4):</label>
+        <input type="text" class="htw-set-presets" />
+        <button class="htw-set-save">Сохранить</button>
+      </div>
+      <div class="htw-set-group">Доп-функции (по умолчанию выключены):</div>
+      <label class="htw-rep-toggle"><input type="checkbox" class="htw-set-ext"> Кнопка «+5м» на карточке таймера</label>
+      <label class="htw-rep-toggle"><input type="checkbox" class="htw-set-notes"> Заметки к таймерам (✎ на карточке)</label>
+      <label class="htw-rep-toggle"><input type="checkbox" class="htw-set-hotkeys"> Хоткеи Alt+1..4 — пресет на открытый тикет</label>
     </div>`;
   body.innerHTML = "";
   body.appendChild(root);
@@ -109,6 +124,39 @@ export function mountReport(body, api, cfg) {
   enableCb.checked = typeof win.__HDE_TIMER_IS_ENABLED__ !== "function" || win.__HDE_TIMER_IS_ENABLED__();
   enableCb.addEventListener("change", () => {
     if (win.__HDE_TIMER_SET_ENABLED__) win.__HDE_TIMER_SET_ENABLED__(enableCb.checked);
+  });
+
+  // ── Настройки: пресеты, доп-функции, хоткеи (localStorage; применение — ремоунт) ─
+  const presetsIn = root.querySelector(".htw-set-presets");
+  const extCb = root.querySelector(".htw-set-ext");
+  const notesCb = root.querySelector(".htw-set-notes");
+  const hotkeysCb = root.querySelector(".htw-set-hotkeys");
+  function lsGet(k) { try { return win.localStorage.getItem(k); } catch (_) { return null; } }
+  function lsSet(k, v) { try { win.localStorage.setItem(k, v); } catch (_) {} }
+  presetsIn.value = (parsePresets(lsGet("htw-presets")) || [10, 15, 30]).join(",");
+  extCb.checked = lsGet("htw-ext-on") === "1";
+  notesCb.checked = lsGet("htw-notes-on") === "1";
+  hotkeysCb.checked = lsGet("htw-hotkeys") === "1";
+  // Ремоунт применяет изменения сразу — но только если виджет включён,
+  // иначе сохранение настроек «оживило» бы выключенный виджет.
+  function remountWidget() {
+    if (typeof win.__HDE_TIMER_IS_ENABLED__ === "function" && win.__HDE_TIMER_IS_ENABLED__() && win.__HDE_TIMER_SET_ENABLED__) {
+      win.__HDE_TIMER_SET_ENABLED__(true);
+    }
+  }
+  function bindFlag(cb, key) {
+    cb.addEventListener("change", () => { lsSet(key, cb.checked ? "1" : "0"); remountWidget(); });
+  }
+  bindFlag(extCb, "htw-ext-on");
+  bindFlag(notesCb, "htw-notes-on");
+  bindFlag(hotkeysCb, "htw-hotkeys");
+  root.querySelector(".htw-set-save").addEventListener("click", () => {
+    const arr = parsePresets(presetsIn.value);
+    if (!arr) { presetsIn.style.borderColor = "red"; return; }
+    presetsIn.style.borderColor = "";
+    presetsIn.value = arr.join(",");
+    lsSet("htw-presets", arr.join(","));
+    remountWidget();
   });
 
   function fmtAgo(ts) {

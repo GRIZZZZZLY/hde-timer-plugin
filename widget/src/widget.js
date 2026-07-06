@@ -1,9 +1,8 @@
-import { formatHMS, colorFor, remainingOf, clockAt, progressPct, fmtDur } from "./format.js";
+import { formatHMS, colorFor, remainingOf, clockAt, progressPct, fmtDur, parsePresets } from "./format.js";
 import { nextPollDelay, backoffDelay, timersChanged } from "./poll.js";
 import { createLeader } from "./leader.js";
 
 const COLORS = { green: "#2e7d32", yellow: "#f9a825", red: "#c62828" };
-const QUICK = [10, 15, 30];
 const LS_KEY = "htw-geom";
 // base64 кастомного звука вшивается при сборке (esbuild define). Пусто → синтез-beep.
 const SOUND_B64 = typeof __HTW_SOUND__ === "string" ? __HTW_SOUND__ : "";
@@ -43,6 +42,12 @@ export function mountWidget(root, api, cfg) {
   const pwin = root.ownerDocument.defaultView; // живое окно страницы HDE
   let lastUrl = "";
 
+  function lsGet(key) { try { return localStorage.getItem(key); } catch (_) { return null; } }
+  const presets = parsePresets(lsGet("htw-presets")) || [10, 15, 30];
+  // Доп-функции по умолчанию выключены; включаются во вкладке «Настройки» (ремоунт применяет)
+  const extOn = lsGet("htw-ext-on") === "1";     // кнопка «+5м» на карточке
+  const notesOn = lsGet("htw-notes-on") === "1"; // заметки: ✎ и строка на карточке
+
   root.innerHTML = `
     <div class="htw-head">
       <span class="htw-title">⏱ Таймеры <span class="htw-summary"></span></span>
@@ -56,7 +61,7 @@ export function mountWidget(root, api, cfg) {
     <div class="htw-body">
       <div class="htw-ticket"></div>
       <div class="htw-quick">
-        ${QUICK.map((m) => `<button class="htw-q" data-min="${m}">${m}м</button>`).join("")}
+        ${presets.map((m, i) => `<button class="htw-q" data-min="${m}" title="${m} мин (Alt+${i + 1})">${m}м</button>`).join("")}
         <button class="htw-attime-btn" title="поставить к времени">чч:мм</button>
       </div>
       <div class="htw-row">
@@ -243,6 +248,19 @@ export function mountWidget(root, api, cfg) {
   $(".htw-attime-go").addEventListener("click", addAtTime);
   timeIn.addEventListener("keydown", (e) => { if (e.key === "Enter") addAtTime(); });
 
+  // ── хоткеи Alt+1..4: пресет на открытый тикет; включаются в настройках ─────
+  function onHotkey(e) {
+    if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const n = ["1", "2", "3", "4"].indexOf(e.key);
+    if (n < 0 || n >= presets.length) return;
+    const el = e.target;
+    const tag = ((el && el.tagName) || "").toLowerCase();
+    if (tag === "input" || tag === "textarea" || tag === "select" || (el && el.isContentEditable)) return;
+    e.preventDefault();
+    doAdd(presets[n] * 60);
+  }
+  if (lsGet("htw-hotkeys") === "1") pwin.document.addEventListener("keydown", onHotkey);
+
   // ── действия по карточкам ────────────────────────────────────────────────
   listEl.addEventListener("click", async (e) => {
     const card = e.target.closest("[data-id]");
@@ -417,13 +435,13 @@ export function mountWidget(root, api, cfg) {
         <a class="htw-label" href="${escapeAttr(t.ticket_url)}" target="_blank" rel="noopener" title="${escapeAttr(t.ticket_label)}">${escapeHtml(t.ticket_label)}</a>
         <span class="htw-time-val">${formatHMS(rem)}${t.state === "paused" ? " ⏸" : ""}</span>
       </div>
-      ${t.note ? `<div class="htw-note" title="${escapeAttr(t.note)}">${escapeHtml(t.note)}</div>` : ""}
+      ${notesOn && t.note ? `<div class="htw-note" title="${escapeAttr(t.note)}">${escapeHtml(t.note)}</div>` : ""}
       <div class="htw-meta">
         <span>${meta}</span>
-        <button data-act="extend" class="htw-ext" title="продлить на 5 минут" aria-label="продлить на 5 минут">+5м</button>
+        ${extOn ? `<button data-act="extend" class="htw-ext" title="продлить на 5 минут" aria-label="продлить на 5 минут">+5м</button>` : ""}
         ${overdue && !t.acked ? `<button data-act="ack" class="htw-ack" title="понял, снять сигнал">Погасить ✓</button>` : ""}
         <span class="htw-actions">
-          <button data-act="note-edit" title="заметка" aria-label="заметка">✎</button>
+          ${notesOn ? `<button data-act="note-edit" title="заметка" aria-label="заметка">✎</button>` : ""}
           <button data-act="open" class="${t.autoopen ? "htw-on" : ""}" title="${t.autoopen ? "автопереход за 1 мин: ВКЛ" : "автопереход за 1 мин: выкл"}" aria-label="автопереход за 1 мин">↪</button>
           <button data-act="pause" title="${t.state === "paused" ? "продолжить" : "пауза"}" aria-label="${t.state === "paused" ? "продолжить" : "пауза"}">${t.state === "paused" ? "▶" : "⏸"}</button>
           <button data-act="reset" title="сброс к исходному" aria-label="сброс к исходному">⟲</button>
@@ -528,6 +546,7 @@ export function mountWidget(root, api, cfg) {
     clearInterval(ticker);
     clearTimeout(pollTimer);
     pwin.document.removeEventListener("visibilitychange", onVisibility);
+    pwin.document.removeEventListener("keydown", onHotkey);
     leader.stop();
     if (bc) { try { bc.close(); } catch (_) {} }
     updateBadge(0);
