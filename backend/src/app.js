@@ -1,6 +1,6 @@
 import express from "express";
 import cors from "cors";
-import { listTimers, createTimer, pauseTimer, resumeTimer, resetTimer, setDuration, ackTimer, setNote, setAutoopen, deleteTimer, getTimer, logEvent, reportRows, ticketIdFromUrl } from "./timers.js";
+import { listTimers, createTimer, pauseTimer, resumeTimer, resetTimer, setDuration, ackTimer, setNote, setAutoopen, deleteTimer, getTimer, logEvent, reportRows, ticketIdFromUrl, extendTimer } from "./timers.js";
 import { createStats, classifyRequest, renderStatsHtml } from "./stats.js";
 
 // Канонизируем operator_id: клиент/драйвер может прислать число 98 (node:sqlite пишет
@@ -97,7 +97,7 @@ export function createApp({ db, secret, hdeOrigin, publicDir, now = () => Math.f
 
   app.patch("/timers/:id", (req, res) => {
     const id = Number(req.params.id);
-    const { action, duration_sec, note, autoopen } = req.body || {};
+    const { action, duration_sec, extend_sec, note, autoopen } = req.body || {};
     let timer;
     if (action === "pause") timer = pauseTimer(db, id, now());
     else if (action === "resume") timer = resumeTimer(db, id, now());
@@ -108,6 +108,11 @@ export function createApp({ db, secret, hdeOrigin, publicDir, now = () => Math.f
     else if (action === "set") {
       if (!Number.isInteger(duration_sec) || duration_sec <= 0) return res.status(400).json({ error: "invalid duration" });
       timer = setDuration(db, id, duration_sec, now());
+    } else if (action === "extend") {
+      if (!Number.isInteger(extend_sec) || extend_sec <= 0 || extend_sec > 86400) {
+        return res.status(400).json({ error: "invalid extend" });
+      }
+      timer = extendTimer(db, id, extend_sec, now());
     } else {
       return res.status(400).json({ error: "invalid action" });
     }

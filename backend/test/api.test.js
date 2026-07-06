@@ -205,3 +205,34 @@ test("POST /event/reply ignores reply from non-creator", async () => {
   const l = await auth(request(ctx.app).get("/timers?op=98")).expect(200);
   assert.equal(l.body.timers.length, 1);
 });
+
+test("PATCH extend: running, overdue, paused; validation", async () => {
+  const ctx = appWithClock(1000);
+  const created = await auth(request(ctx.app).post("/timers"))
+    .send({ operator_id: "1", ticket_url: "u", ticket_label: "a", duration_sec: 600 }).expect(201);
+  const id = created.body.timer.id;
+
+  // идёт: end_ts 1600 -> 1900, duration_sec не меняется
+  ctx.setNow(1100);
+  let r = await auth(request(ctx.app).patch(`/timers/${id}`)).send({ action: "extend", extend_sec: 300 }).expect(200);
+  assert.equal(r.body.timer.end_ts, 1900);
+  assert.equal(r.body.timer.duration_sec, 600);
+
+  // просрочен: от now (5000), не от старого end_ts (1900)
+  ctx.setNow(5000);
+  r = await auth(request(ctx.app).patch(`/timers/${id}`)).send({ action: "extend", extend_sec: 300 }).expect(200);
+  assert.equal(r.body.timer.end_ts, 5300);
+
+  // на паузе: остаток 300 -> 600, состояние сохранено
+  await auth(request(ctx.app).patch(`/timers/${id}`)).send({ action: "pause" }).expect(200);
+  r = await auth(request(ctx.app).patch(`/timers/${id}`)).send({ action: "extend", extend_sec: 300 }).expect(200);
+  assert.equal(r.body.timer.state, "paused");
+  assert.equal(r.body.timer.paused_remaining_sec, 600);
+
+  // валидация и 404
+  await auth(request(ctx.app).patch(`/timers/${id}`)).send({ action: "extend", extend_sec: 0 }).expect(400);
+  await auth(request(ctx.app).patch(`/timers/${id}`)).send({ action: "extend", extend_sec: -5 }).expect(400);
+  await auth(request(ctx.app).patch(`/timers/${id}`)).send({ action: "extend", extend_sec: 1.5 }).expect(400);
+  await auth(request(ctx.app).patch(`/timers/${id}`)).send({ action: "extend", extend_sec: 86401 }).expect(400);
+  await auth(request(ctx.app).patch("/timers/9999")).send({ action: "extend", extend_sec: 300 }).expect(404);
+});
