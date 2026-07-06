@@ -229,6 +229,10 @@ test("PATCH extend: running, overdue, paused; validation", async () => {
   assert.equal(r.body.timer.state, "paused");
   assert.equal(r.body.timer.paused_remaining_sec, 600);
 
+  // границы диапазона валидны
+  await auth(request(ctx.app).patch(`/timers/${id}`)).send({ action: "extend", extend_sec: 1 }).expect(200);
+  await auth(request(ctx.app).patch(`/timers/${id}`)).send({ action: "extend", extend_sec: 86400 }).expect(200);
+
   // валидация и 404
   await auth(request(ctx.app).patch(`/timers/${id}`)).send({ action: "extend", extend_sec: 0 }).expect(400);
   await auth(request(ctx.app).patch(`/timers/${id}`)).send({ action: "extend", extend_sec: -5 }).expect(400);

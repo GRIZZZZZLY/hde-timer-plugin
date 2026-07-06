@@ -67,4 +67,9 @@ test("parsePresets: comma string -> 1..4 ints within 1..1440, else null", () => 
   assert.equal(parsePresets("abc"), null);
   assert.equal(parsePresets(""), null);
   assert.equal(parsePresets(null), null);
+  assert.deepEqual(parsePresets("1,1440"), [1, 1440]); // границы включительно
+  assert.equal(parsePresets("10,15,"), null);   // хвостовая запятая
+  assert.equal(parsePresets("1e2"), null);      // экспонента
+  assert.equal(parsePresets("+10"), null);      // знак
+  assert.equal(parsePresets("10, ,20"), null);  // пустой элемент
 });
