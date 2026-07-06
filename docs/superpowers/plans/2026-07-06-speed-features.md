@@ -13,7 +13,9 @@
 - Фоновая сетевая нагрузка на HDE: +0 запросов. Новые действия (extend, note) — 1 запрос по явному клику.
 - `extend_sec`: целое, `1..86400`, иначе 400 `{error:"invalid extend"}`.
 - Пресеты: строка `"10,15,30"` в `localStorage["htw-presets"]` (не JSON); 1–4 целых `1..1440`; дефолт `[10,15,30]`.
-- Хоткеи: `localStorage["htw-hotkeys"]`, `"0"` = выкл, иначе вкл (дефолт вкл).
+- Доп-функции по умолчанию ВЫКЛЮЧЕНЫ, включаются тумблерами во вкладке «Настройки»:
+  `htw-ext-on === "1"` → «+5м»; `htw-notes-on === "1"` → заметки (✎ + строка);
+  `htw-hotkeys === "1"` → хоткеи. Любое другое значение/отсутствие ключа = выключено.
 - Спека: `docs/superpowers/specs/2026-07-06-speed-features-design.md`.
 - Widget-код — ES-модули (бандлится esbuild, target es2019); в браузере исполняется в iframe плагина, DOM виджета — в родительской странице (`pwin`).
 - Команды: backend — `cd backend && npm test`; widget — `cd widget && npm test`, сборка `cd widget && npm run build` (перегенерирует `plugin/plugin.html` и `docs/dev-harness-frame.html`).
@@ -446,17 +448,17 @@ git commit -m "feat(widget): timer notes — display on card, edit panel above l
 
 ---
 
-### Task 6: пресеты + хоткеи (widget + настройки)
+### Task 6: пресеты, хоткеи и feature-флаги доп-функций (widget + настройки)
 
 **Files:**
-- Modify: `widget/src/widget.js` — замена `QUICK`, хоткеи, teardown
+- Modify: `widget/src/widget.js` — замена `QUICK`, feature-флаги (+5м/заметки), хоткеи, teardown
 - Modify: `widget/src/report.js` — вкладка «Настройки», импорт `parsePresets`
 
 **Interfaces:**
-- Consumes: `parsePresets` из Task 3; `win.__HDE_TIMER_IS_ENABLED__()` / `win.__HDE_TIMER_SET_ENABLED__(true)` (уже есть в bootstrap.js).
-- Produces: `localStorage["htw-presets"]="10,15,30"`, `localStorage["htw-hotkeys"]="0"|"1"`. Виджет читает оба при mount.
+- Consumes: `parsePresets` из Task 3; `win.__HDE_TIMER_IS_ENABLED__()` / `win.__HDE_TIMER_SET_ENABLED__(true)` (уже есть в bootstrap.js); разметка карточки из Task 4 (кнопка `+5м`, `.htw-ext`) и Task 5 (строка `.htw-note`, кнопка `✎` `data-act="note-edit"`).
+- Produces: `localStorage["htw-presets"]="10,15,30"`, `localStorage["htw-ext-on"]`, `localStorage["htw-notes-on"]`, `localStorage["htw-hotkeys"]` — все флаги «вкл» только при `"1"`, дефолт выкл. Виджет читает всё при mount.
 
-- [ ] **Step 1: Presets in widget**
+- [ ] **Step 1: Presets + флаги in widget**
 
 В `widget/src/widget.js`:
 
@@ -467,6 +469,9 @@ git commit -m "feat(widget): timer notes — display on card, edit panel above l
 ```js
   function lsGet(key) { try { return localStorage.getItem(key); } catch (_) { return null; } }
   const presets = parsePresets(lsGet("htw-presets")) || [10, 15, 30];
+  // Доп-функции по умолчанию выключены; включаются во вкладке «Настройки» (ремоунт применяет)
+  const extOn = lsGet("htw-ext-on") === "1";     // кнопка «+5м» на карточке
+  const notesOn = lsGet("htw-notes-on") === "1"; // заметки: ✎ и строка на карточке
 ```
 
 4. В `root.innerHTML` заменить строку с `QUICK.map(...)` на:
@@ -475,12 +480,36 @@ git commit -m "feat(widget): timer notes — display on card, edit panel above l
         ${presets.map((m, i) => `<button class="htw-q" data-min="${m}" title="${m} мин (Alt+${i + 1})">${m}м</button>`).join("")}
 ```
 
-- [ ] **Step 2: Hotkeys**
+- [ ] **Step 2: Гейтинг +5м и заметок в card()**
+
+В `card()` (widget.js):
+
+1. Кнопку `+5м` (из Task 4) обернуть флагом:
+
+```js
+        ${extOn ? `<button data-act="extend" class="htw-ext" title="продлить на 5 минут" aria-label="продлить на 5 минут">+5м</button>` : ""}
+```
+
+2. Строку заметки (из Task 5) — добавить условие `notesOn`:
+
+```js
+      ${notesOn && t.note ? `<div class="htw-note" title="${escapeAttr(t.note)}">${escapeHtml(t.note)}</div>` : ""}
+```
+
+3. Кнопку `✎` (из Task 5) обернуть флагом:
+
+```js
+          ${notesOn ? `<button data-act="note-edit" title="заметка" aria-label="заметка">✎</button>` : ""}
+```
+
+Обработчики кликов не трогаем: скрытая кнопка не кликается, гейт по разметке достаточен.
+
+- [ ] **Step 3: Hotkeys (дефолт ВЫКЛ)**
 
 Там же, после блока хендлеров `.htw-attime-go` (перед `// ── действия по карточкам`):
 
 ```js
-  // ── хоткеи Alt+1..4: пресет на открытый тикет; выключаются в настройках ────
+  // ── хоткеи Alt+1..4: пресет на открытый тикет; включаются в настройках ─────
   function onHotkey(e) {
     if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     const n = ["1", "2", "3", "4"].indexOf(e.key);
@@ -491,7 +520,7 @@ git commit -m "feat(widget): timer notes — display on card, edit panel above l
     e.preventDefault();
     doAdd(presets[n] * 60);
   }
-  if (lsGet("htw-hotkeys") !== "0") pwin.document.addEventListener("keydown", onHotkey);
+  if (lsGet("htw-hotkeys") === "1") pwin.document.addEventListener("keydown", onHotkey);
 ```
 
 В teardown (возвращаемая функция в конце `mountWidget`, рядом с `removeEventListener("visibilitychange", ...)`):
@@ -500,7 +529,7 @@ git commit -m "feat(widget): timer notes — display on card, edit panel above l
     pwin.document.removeEventListener("keydown", onHotkey);
 ```
 
-- [ ] **Step 3: Settings tab**
+- [ ] **Step 4: Settings tab**
 
 В `widget/src/report.js`:
 
@@ -520,6 +549,9 @@ import { parsePresets } from "./format.js";
         <input type="text" class="htw-set-presets" />
         <button class="htw-set-save">Сохранить</button>
       </div>
+      <div class="htw-set-group">Доп-функции (по умолчанию выключены):</div>
+      <label class="htw-rep-toggle"><input type="checkbox" class="htw-set-ext"> Кнопка «+5м» на карточке таймера</label>
+      <label class="htw-rep-toggle"><input type="checkbox" class="htw-set-notes"> Заметки к таймерам (✎ на карточке)</label>
       <label class="htw-rep-toggle"><input type="checkbox" class="htw-set-hotkeys"> Хоткеи Alt+1..4 — пресет на открытый тикет</label>
     </div>
 ```
@@ -527,20 +559,30 @@ import { parsePresets } from "./format.js";
 3. После блока с `enableCb` добавить:
 
 ```js
-  // ── Настройки: пресеты и хоткеи (localStorage; применение — ремоунт виджета) ─
+  // ── Настройки: пресеты, доп-функции, хоткеи (localStorage; применение — ремоунт) ─
   const presetsIn = root.querySelector(".htw-set-presets");
+  const extCb = root.querySelector(".htw-set-ext");
+  const notesCb = root.querySelector(".htw-set-notes");
   const hotkeysCb = root.querySelector(".htw-set-hotkeys");
   function lsGet(k) { try { return win.localStorage.getItem(k); } catch (_) { return null; } }
   function lsSet(k, v) { try { win.localStorage.setItem(k, v); } catch (_) {} }
   presetsIn.value = (parsePresets(lsGet("htw-presets")) || [10, 15, 30]).join(",");
-  hotkeysCb.checked = lsGet("htw-hotkeys") !== "0";
-  // Ремоунт применяет пресеты/хоткеи сразу — но только если виджет включён,
+  extCb.checked = lsGet("htw-ext-on") === "1";
+  notesCb.checked = lsGet("htw-notes-on") === "1";
+  hotkeysCb.checked = lsGet("htw-hotkeys") === "1";
+  // Ремоунт применяет изменения сразу — но только если виджет включён,
   // иначе сохранение настроек «оживило» бы выключенный виджет.
   function remountWidget() {
     if (typeof win.__HDE_TIMER_IS_ENABLED__ === "function" && win.__HDE_TIMER_IS_ENABLED__() && win.__HDE_TIMER_SET_ENABLED__) {
       win.__HDE_TIMER_SET_ENABLED__(true);
     }
   }
+  function bindFlag(cb, key) {
+    cb.addEventListener("change", () => { lsSet(key, cb.checked ? "1" : "0"); remountWidget(); });
+  }
+  bindFlag(extCb, "htw-ext-on");
+  bindFlag(notesCb, "htw-notes-on");
+  bindFlag(hotkeysCb, "htw-hotkeys");
   root.querySelector(".htw-set-save").addEventListener("click", () => {
     const arr = parsePresets(presetsIn.value);
     if (!arr) { presetsIn.style.borderColor = "red"; return; }
@@ -549,10 +591,12 @@ import { parsePresets } from "./format.js";
     lsSet("htw-presets", arr.join(","));
     remountWidget();
   });
-  hotkeysCb.addEventListener("change", () => {
-    lsSet("htw-hotkeys", hotkeysCb.checked ? "1" : "0");
-    remountWidget();
-  });
+```
+
+4. В `STYLE` report.js (вместе с `.htw-set-row` из шага ниже):
+
+```css
+.htw-set-group{margin:14px 0 4px;font-weight:bold;font-size:12px;color:#555}
 ```
 
 4. В `STYLE` report.js (в конец константы):
@@ -611,6 +655,8 @@ note: "перезвонить по счёту 1042",
 
 Run: `cd widget && npm run build`
 Затем открыть `docs/dev-harness.html` (Firefox — можно file://; Chrome — через `python -m http.server` в docs/). Проверить руками:
+- Дефолт: `+5м` и `✎` НЕ видны, Alt+1 не срабатывает (флаги выключены).
+- Настройки → включить все три тумблера доп-функций → элементы появились без перезагрузки.
 - `+5м` на идущем: время +5:00, «из 15 мин» не изменилось; на просроченном: остаток становится ровно 5:00, мигание снято.
 - `✎` → панель с текущей заметкой → правка → Enter → заметка на карточке; пустая строка убирает.
 - Настройки → «5,20,45» → Сохранить → кнопки виджета сменились сразу; Alt+1 ставит 5 мин; тумблер хоткеев выключает.
