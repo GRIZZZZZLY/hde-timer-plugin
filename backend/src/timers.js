@@ -54,6 +54,22 @@ export function setDuration(db, id, durationSec, now) {
   return getTimer(db, id);
 }
 
+// Продлить: сдвигает дедлайн на extendSec, базу duration_sec не трогает.
+// Просроченному даёт extendSec от «сейчас» (не от старого end_ts); на паузе —
+// увеличивает замороженный остаток. acked/expired_logged сбрасываются, как у reset.
+export function extendTimer(db, id, extendSec, now) {
+  const t = getTimer(db, id);
+  if (!t) return null;
+  if (t.state === "paused") {
+    db.prepare("UPDATE timers SET paused_remaining_sec = paused_remaining_sec + ?, acked=0, expired_logged=0 WHERE id=?")
+      .run(extendSec, id);
+  } else {
+    db.prepare("UPDATE timers SET end_ts=?, acked=0, expired_logged=0 WHERE id=?")
+      .run(Math.max(t.end_ts, now) + extendSec, id);
+  }
+  return getTimer(db, id);
+}
+
 export function ackTimer(db, id) {
   const t = getTimer(db, id);
   if (!t) return null;

@@ -4,6 +4,7 @@ import { openDb } from "../src/db.js";
 import { createTimer, getTimer, listTimers } from "../src/timers.js";
 import { pauseTimer, resumeTimer, resetTimer, deleteTimer } from "../src/timers.js";
 import { logEvent, scanExpired, reportRows, ticketIdFromUrl } from "../src/timers.js";
+import { extendTimer, ackTimer } from "../src/timers.js";
 
 function freshDb() { return openDb(":memory:"); }
 
@@ -135,4 +136,45 @@ test("reportRows aggregates per operator and keeps latest non-empty name", () =>
   const r1 = recent.find((r) => r.operator_id === "1");
   assert.equal(r1.created, 1);
   assert.equal(r1.expired, 1);
+});
+
+test("extendTimer: running adds to end_ts, keeps duration_sec", () => {
+  const db = freshDb();
+  const t = createTimer(db, { operatorId: "op1", ticketUrl: "u", ticketLabel: "a", durationSec: 600 }, 1000);
+  const ext = extendTimer(db, t.id, 300, 1100); // end_ts 1600 -> 1900
+  assert.equal(ext.end_ts, 1900);
+  assert.equal(ext.duration_sec, 600);
+  assert.equal(ext.state, "running");
+});
+
+test("extendTimer: overdue extends from now, not from old end_ts", () => {
+  const db = freshDb();
+  const t = createTimer(db, { operatorId: "op1", ticketUrl: "u", ticketLabel: "a", durationSec: 600 }, 1000);
+  const ext = extendTimer(db, t.id, 300, 2000); // end_ts 1600 в прошлом -> 2000+300
+  assert.equal(ext.end_ts, 2300);
+});
+
+test("extendTimer: paused adds to frozen remaining, stays paused", () => {
+  const db = freshDb();
+  const t = createTimer(db, { operatorId: "op1", ticketUrl: "u", ticketLabel: "a", durationSec: 600 }, 1000);
+  pauseTimer(db, t.id, 1100); // 500 remaining
+  const ext = extendTimer(db, t.id, 300, 5000);
+  assert.equal(ext.state, "paused");
+  assert.equal(ext.paused_remaining_sec, 800);
+  assert.equal(ext.end_ts, null);
+});
+
+test("extendTimer resets acked and expired_logged (like reset)", () => {
+  const db = freshDb();
+  const t = createTimer(db, { operatorId: "op1", ticketUrl: "u", ticketLabel: "a", durationSec: 600 }, 1000);
+  scanExpired(db, 2000);  // expired_logged=1
+  ackTimer(db, t.id);     // acked=1
+  const ext = extendTimer(db, t.id, 300, 2000);
+  assert.equal(ext.acked, 0);
+  assert.equal(ext.expired_logged, 0);
+});
+
+test("extendTimer returns null for missing id", () => {
+  const db = freshDb();
+  assert.equal(extendTimer(db, 999, 300, 1000), null);
 });
