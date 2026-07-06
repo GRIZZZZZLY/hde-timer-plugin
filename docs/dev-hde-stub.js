@@ -5,7 +5,7 @@
   var seq = 4;
   var timers = [
     { id: 1, operator_id: "98", ticket_url: "#/ticket/4790", ticket_label: "#4790 · Возврат по терминалу", duration_sec: 900, end_ts: now() - 133, state: "running", paused_remaining_sec: null, acked: 0, autoopen: 0 },
-    { id: 2, operator_id: "98", ticket_url: "#/ticket/4812", ticket_label: "#4812 · Не приходит чек ККМ", duration_sec: 900, end_ts: now() + 452, state: "running", paused_remaining_sec: null, acked: 0, autoopen: 1 },
+    { id: 2, operator_id: "98", ticket_url: "#/ticket/4812", ticket_label: "#4812 · Не приходит чек ККМ", duration_sec: 900, end_ts: now() + 452, state: "running", paused_remaining_sec: null, acked: 0, autoopen: 1, note: "перезвонить по счёту 1042" },
     { id: 3, operator_id: "98", ticket_url: "#/ticket/4795", ticket_label: "#4795 · Ошибка синхронизации", duration_sec: 1800, end_ts: null, state: "paused", paused_remaining_sec: 900, acked: 0, autoopen: 0 },
   ];
 
@@ -22,6 +22,13 @@
     else if (a === "set") { t.duration_sec = data.duration_sec; t.state = "running"; t.end_ts = now() + data.duration_sec; t.paused_remaining_sec = null; t.acked = 0; }
     else if (a === "ack") { t.acked = 1; }
     else if (a === "autoopen") { t.autoopen = data.autoopen ? 1 : 0; }
+    else if (a === "extend") {
+      var add = data.extend_sec || 0;
+      if (t.state === "paused") t.paused_remaining_sec += add;
+      else t.end_ts = Math.max(t.end_ts, now()) + add;
+      t.acked = 0;
+    }
+    else if (a === "note") { t.note = data.note || ""; }
     return t;
   }
 
