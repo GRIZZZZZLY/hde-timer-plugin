@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseHHMM, formatHMS, colorFor, remainingOf } from "../src/format.js";
+import { parseHHMM, formatHMS, colorFor, remainingOf, clockAt, progressPct, fmtDur } from "../src/format.js";
 
 test("parseHHMM parses HH:MM to seconds, rejects junk", () => {
   assert.equal(parseHHMM("00:30"), 1800);
@@ -30,4 +30,27 @@ test("colorFor: >5min green, 5..0min yellow, <=0 red", () => {
 test("remainingOf: running uses end_ts-now, paused uses frozen value", () => {
   assert.equal(remainingOf({ state: "running", end_ts: 1600 }, 1000), 600);
   assert.equal(remainingOf({ state: "paused", paused_remaining_sec: 500 }, 9999), 500);
+});
+
+test("clockAt renders local HH:MM with zero padding", () => {
+  const at = (h, m) => Math.floor(new Date(2026, 0, 15, h, m, 0).getTime() / 1000);
+  assert.equal(clockAt(at(14, 35)), "14:35");
+  assert.equal(clockAt(at(9, 5)), "09:05");
+  assert.equal(clockAt(at(0, 0)), "00:00");
+});
+
+test("progressPct clamps to 0..100 and guards bad duration", () => {
+  assert.equal(progressPct(450, 900), 50);
+  assert.equal(progressPct(900, 900), 100);
+  assert.equal(progressPct(-60, 900), 0);   // просрочен
+  assert.equal(progressPct(1200, 900), 100); // продлили дольше исходного
+  assert.equal(progressPct(100, 0), 0);
+  assert.equal(progressPct(100, undefined), 0);
+});
+
+test("fmtDur renders minutes and hours", () => {
+  assert.equal(fmtDur(600), "10 мин");
+  assert.equal(fmtDur(900), "15 мин");
+  assert.equal(fmtDur(3600), "1 ч");
+  assert.equal(fmtDur(5400), "1 ч 30 мин");
 });

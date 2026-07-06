@@ -26,3 +26,25 @@ export function colorFor(remainingSec) {
 export function remainingOf(timer, now) {
   return timer.state === "paused" ? timer.paused_remaining_sec : timer.end_ts - now;
 }
+
+// "14:35" локального времени для unix-секунд (метка дедлайна на карточке)
+export function clockAt(epochSec) {
+  const d = new Date(epochSec * 1000);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+// остаток в процентах от исходной длительности (для прогресс-бара), 0..100
+export function progressPct(remainingSec, durationSec) {
+  if (!(durationSec > 0)) return 0;
+  return Math.max(0, Math.min(100, Math.round((remainingSec / durationSec) * 100)));
+}
+
+// "15 мин" | "1 ч" | "1 ч 30 мин" — человекочитаемая длительность
+export function fmtDur(sec) {
+  const m = Math.round(sec / 60);
+  if (m < 60) return m + " мин";
+  const h = Math.floor(m / 60);
+  const mm = m % 60;
+  return mm ? `${h} ч ${mm} мин` : `${h} ч`;
+}

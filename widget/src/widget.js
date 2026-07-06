@@ -1,4 +1,4 @@
-import { formatHMS, colorFor, remainingOf } from "./format.js";
+import { formatHMS, colorFor, remainingOf, clockAt, progressPct, fmtDur } from "./format.js";
 import { nextPollDelay, backoffDelay, timersChanged } from "./poll.js";
 import { createLeader } from "./leader.js";
 
@@ -10,18 +10,19 @@ const SOUND_B64 = typeof __HTW_SOUND__ === "string" ? __HTW_SOUND__ : "";
 const HELP = [
   "Таймеры-напоминания «вернуться в тикет».",
   "",
-  "• Открой тикет → жми 10/15/30 мин или впиши минуты и +.",
-  "• «К времени» — выбрать час:минуты дедлайна в пикере.",
+  "• Открой тикет → жми 10м/15м/30м или впиши минуты и Enter (или +).",
+  "• «чч:мм» — выбрать час:минуты дедлайна в пикере.",
   "• Сверху — название текущего тикета (клик = открыть).",
   "• Цвет: зелёный >5 мин, жёлтый ≤5 мин, красный — просрочено.",
   "• Группы: Просрочено / Идёт / На паузе, ближайшие сверху.",
   "",
-  "Кнопки на таймере:",
+  "Кнопки на таймере (появляются при наведении):",
   "  ↪ — автопереход на тикет за 1 мин до конца (вкл/выкл)",
-  "  ✓ — погасить просроченный (стоп сигнал)",
   "  ⏸/▶ — пауза/продолжить,  ⟲ — сброс,  ✕ — удалить",
+  "  «Погасить ✓» — снять сигнал просроченного",
   "",
   "• Повторный таймер на тот же тикет — предложит продлить.",
+  "• Удалил случайно — жми «Вернуть» в зелёном уведомлении.",
   "• Свёрнутый виджет (_) и иконка плагина показывают счётчики.",
   "• Таймеры у каждого свои, хранятся на сервере.",
 ].join("\n");
@@ -55,12 +56,19 @@ export function mountWidget(root, api, cfg) {
     <div class="htw-body">
       <div class="htw-ticket"></div>
       <div class="htw-quick">
-        ${QUICK.map((m) => `<button class="htw-q" data-min="${m}">${m} мин</button>`).join("")}
+        ${QUICK.map((m) => `<button class="htw-q" data-min="${m}">${m}м</button>`).join("")}
+        <button class="htw-attime-btn" title="поставить к времени">чч:мм</button>
       </div>
       <div class="htw-row">
-        <input class="htw-min-in" type="number" min="1" placeholder="мин" />
-        <button class="htw-add" title="добавить">+</button>
-        <button class="htw-attime-btn" title="поставить к времени">К времени</button>
+        <input class="htw-min-in" type="number" min="1" placeholder="минуты" />
+        <button class="htw-add" title="добавить" aria-label="добавить">+</button>
+      </div>
+      <div class="htw-confirm" hidden>
+        <div class="htw-confirm-txt"></div>
+        <div class="htw-confirm-btns">
+          <button class="htw-c-yes">Продлить</button>
+          <button class="htw-c-no">Отмена</button>
+        </div>
       </div>
       <div class="htw-attime" hidden>
         <div class="htw-attime-row">
@@ -78,11 +86,19 @@ export function mountWidget(root, api, cfg) {
   const ticketEl = $(".htw-ticket");
   const summaryEl = $(".htw-summary");
   const toastEl = $(".htw-toast");
-  function showToast(msg) {
+  // action = {label, fn} — необязательная кнопка в тосте (напр. «Вернуть» после удаления)
+  function showToast(msg, action) {
     toastEl.textContent = msg;
+    if (action) {
+      const b = root.ownerDocument.createElement("button");
+      b.className = "htw-toast-act";
+      b.textContent = action.label;
+      b.addEventListener("click", () => { toastEl.hidden = true; action.fn(); });
+      toastEl.appendChild(b);
+    }
     toastEl.hidden = false;
     clearTimeout(showToast._t);
-    showToast._t = setTimeout(() => { toastEl.hidden = true; }, 6000);
+    showToast._t = setTimeout(() => { toastEl.hidden = true; }, action ? 8000 : 6000);
   }
 
   function readTicket() {
@@ -112,32 +128,54 @@ export function mountWidget(root, api, cfg) {
   $(".htw-help").addEventListener("click", () => helpBox.classList.toggle("htw-open"));
   if (floating) { enableDrag(root, $(".htw-head")); observeResize(root); }
 
+  // Возобновить опрос: при 0→1 таймере лидер мог стоять (B). Если действие не на
+  // лидере — разбудим его broadcast'ом, чтобы он снова начал опрашивать.
+  function wakeLeader() {
+    if (bc) { try { bc.postMessage({ type: "wake" }); } catch (_) {} }
+  }
+
   // ── создание / продление ────────────────────────────────────────────────
+  const confirmBox = $(".htw-confirm");
+  const confirmTxt = $(".htw-confirm-txt");
+  let pendingExtend = null; // {id, durationSec} — ждёт ответа в инлайн-подтверждении
+
   async function doAdd(durationSec) {
     const t = readTicket();
     if (!t) return;
     if (!(durationSec > 0)) return;
     const existing = timers.find((x) => x.ticket_url === t.url);
-    if (existing) {
-      if (!pwin.confirm(`Таймер на «${existing.ticket_label}» уже есть. Продлить на новое время?`)) return;
-      await api.action(existing.id, "set", { duration_sec: durationSec });
-    } else {
-      await api.create({ operator_id: cfg.operatorId, ticket_url: t.url, ticket_label: t.label, duration_sec: durationSec, operator_name: cfg.operatorName || "" });
+    if (existing) { // вместо блокирующего confirm — инлайн-вопрос под полем ввода
+      pendingExtend = { id: existing.id, durationSec };
+      confirmTxt.textContent = `Таймер на «${existing.ticket_label}» уже есть. Продлить на ${fmtDur(durationSec)}?`;
+      confirmBox.hidden = false;
+      return;
     }
+    await api.create({ operator_id: cfg.operatorId, ticket_url: t.url, ticket_label: t.label, duration_sec: durationSec, operator_name: cfg.operatorName || "" });
     await refresh();
-    // Возобновить опрос: при 0→1 таймере лидер мог стоять (B). Если создавали не на
-    // лидере — разбудим его broadcast'ом, чтобы он снова начал опрашивать.
-    if (bc) { try { bc.postMessage({ type: "wake" }); } catch (_) {} }
+    wakeLeader();
   }
+
+  $(".htw-c-yes").addEventListener("click", async () => {
+    const p = pendingExtend;
+    pendingExtend = null;
+    confirmBox.hidden = true;
+    if (!p) return;
+    await api.action(p.id, "set", { duration_sec: p.durationSec });
+    await refresh();
+    wakeLeader();
+  });
+  $(".htw-c-no").addEventListener("click", () => { pendingExtend = null; confirmBox.hidden = true; });
 
   root.querySelectorAll(".htw-q").forEach((b) =>
     b.addEventListener("click", () => doAdd(Number(b.dataset.min) * 60)));
 
-  $(".htw-add").addEventListener("click", () => {
+  function addFromInput() {
     const m = parseInt(minIn.value, 10);
     if (m > 0) { minIn.value = ""; minIn.style.borderColor = ""; doAdd(m * 60); }
     else minIn.style.borderColor = "red";
-  });
+  }
+  $(".htw-add").addEventListener("click", addFromInput);
+  minIn.addEventListener("keydown", (e) => { if (e.key === "Enter") addFromInput(); });
 
   // «К времени» — нативный time-picker
   const attimePanel = $(".htw-attime");
@@ -159,12 +197,14 @@ export function mountWidget(root, api, cfg) {
     }
   });
   timeIn.addEventListener("input", updateAttime);
-  $(".htw-attime-go").addEventListener("click", () => {
+  function addAtTime() {
     const t = parseHM(timeIn.value);
     if (!t) { timeIn.style.borderColor = "red"; return; }
     const secs = secsUntil(t.h, t.m);
     if (secs > 0) { timeIn.style.borderColor = ""; doAdd(secs); attimePanel.hidden = true; }
-  });
+  }
+  $(".htw-attime-go").addEventListener("click", addAtTime);
+  timeIn.addEventListener("keydown", (e) => { if (e.key === "Enter") addAtTime(); });
 
   // ── действия по карточкам ────────────────────────────────────────────────
   listEl.addEventListener("click", async (e) => {
@@ -187,8 +227,24 @@ export function mountWidget(root, api, cfg) {
       opened.delete(id);
       await api.action(id, "reset");
     } else if (act === "del") {
+      const t = timers.find((x) => x.id === id);
       locallyRemoved.add(id);
       await api.remove(id);
+      // undo: пересоздаём таймер с оставшимся временем (1 запрос, только по клику)
+      const rem = t ? remainingOf(t, api.serverNow()) : 0;
+      if (t && rem > 0) {
+        showToast(`Таймер «${t.ticket_label}» удалён`, {
+          label: "Вернуть",
+          fn: async () => {
+            await api.create({
+              operator_id: cfg.operatorId, ticket_url: t.ticket_url, ticket_label: t.ticket_label,
+              duration_sec: Math.round(rem), operator_name: cfg.operatorName || "", autoopen: t.autoopen ? 1 : 0,
+            });
+            await refresh();
+            wakeLeader();
+          },
+        });
+      }
     } else return;
     await refresh();
   });
@@ -284,37 +340,49 @@ export function mountWidget(root, api, cfg) {
     const running = rows.filter((x) => x.t.state === "running" && x.rem > 0).sort((a, b) => a.rem - b.rem);
     const paused = rows.filter((x) => x.t.state === "paused").sort((a, b) => a.rem - b.rem);
     const html = group("Просрочено", overdue) + group("Идёт", running) + group("На паузе", paused);
-    listEl.innerHTML = html;
+    listEl.innerHTML = html ||
+      `<div class="htw-empty">Нет активных таймеров.<br>Откройте тикет и нажмите 10м / 15м / 30м</div>`;
     // сводка в шапке — видна и когда виджет свёрнут
     const s = [];
-    if (overdue.length) s.push(`<span style="color:${COLORS.red}">●${overdue.length}</span>`);
-    if (running.length) s.push(`<span style="color:${COLORS.green}">●${running.length}</span>`);
-    if (paused.length) s.push(`<span style="color:${COLORS.yellow}">⏸${paused.length}</span>`);
-    summaryEl.innerHTML = s.join(" ");
+    if (overdue.length) s.push(`<span class="htw-pill htw-pill-r">${overdue.length} проср.</span>`);
+    if (running.length) s.push(`<span class="htw-pill">${running.length} идёт</span>`);
+    if (paused.length) s.push(`<span class="htw-pill">${paused.length} пауза</span>`);
+    summaryEl.innerHTML = s.join("");
     updateBadge(overdue.length);
   }
 
   function group(title, arr) {
     if (!arr.length) return "";
-    return `<div class="htw-group">${title} (${arr.length})</div>` + arr.map((x) => card(x.t, x.rem)).join("");
+    return `<div class="htw-group">${title} · ${arr.length}</div>` + arr.map((x) => card(x.t, x.rem)).join("");
   }
 
   function card(t, rem) {
     const color = colorFor(rem);
     const overdue = color === "red" && t.state === "running";
     const blink = (overdue && !t.acked) ? " htw-blink" : "";
-    return `<div class="htw-card${blink}" data-id="${t.id}" data-state="${t.state}" style="border-left:4px solid ${COLORS[color]}">
+    const running = t.state === "running" && rem > 0;
+    const pct = progressPct(rem, t.duration_sec);
+    // строка-подпись: дедлайн + исходная длительность (в уме считать не нужно)
+    let meta;
+    if (overdue) meta = "истёк в " + clockAt(api.serverNow() + rem);
+    else if (running) meta = "до " + clockAt(api.serverNow() + rem) + " · из " + fmtDur(t.duration_sec);
+    else meta = "на паузе · из " + fmtDur(t.duration_sec);
+    return `<div class="htw-card${overdue ? " htw-overdue" : ""}${blink}" data-id="${t.id}" data-state="${t.state}" style="--c:${COLORS[color]}">
       <div class="htw-row1">
         <a class="htw-label" href="${escapeAttr(t.ticket_url)}" target="_blank" rel="noopener" title="${escapeAttr(t.ticket_label)}">${escapeHtml(t.ticket_label)}</a>
-        <span class="htw-time-val" style="color:${COLORS[color]}">${formatHMS(rem)}${t.state === "paused" ? " ⏸" : ""}</span>
+        <span class="htw-time-val">${formatHMS(rem)}${t.state === "paused" ? " ⏸" : ""}</span>
       </div>
-      <div class="htw-actions">
-        ${overdue && !t.acked ? `<button data-act="ack" title="понял (погасить)">✓</button>` : ""}
-        <button data-act="open" class="${t.autoopen ? "htw-on" : ""}" title="${t.autoopen ? "автопереход за 1 мин: ВКЛ" : "автопереход за 1 мин: выкл"}">↪</button>
-        <button data-act="pause" title="${t.state === "paused" ? "продолжить" : "пауза"}">${t.state === "paused" ? "▶" : "⏸"}</button>
-        <button data-act="reset" title="сброс к исходному">⟲</button>
-        <button data-act="del" title="удалить">✕</button>
+      <div class="htw-meta">
+        <span>${meta}</span>
+        ${overdue && !t.acked ? `<button data-act="ack" class="htw-ack" title="понял, снять сигнал">Погасить ✓</button>` : ""}
+        <span class="htw-actions">
+          <button data-act="open" class="${t.autoopen ? "htw-on" : ""}" title="${t.autoopen ? "автопереход за 1 мин: ВКЛ" : "автопереход за 1 мин: выкл"}" aria-label="автопереход за 1 мин">↪</button>
+          <button data-act="pause" title="${t.state === "paused" ? "продолжить" : "пауза"}" aria-label="${t.state === "paused" ? "продолжить" : "пауза"}">${t.state === "paused" ? "▶" : "⏸"}</button>
+          <button data-act="reset" title="сброс к исходному" aria-label="сброс к исходному">⟲</button>
+          <button data-act="del" title="удалить" aria-label="удалить">✕</button>
+        </span>
       </div>
+      ${running ? `<div class="htw-bar"><i style="width:${pct}%"></i></div>` : ""}
     </div>`;
   }
 

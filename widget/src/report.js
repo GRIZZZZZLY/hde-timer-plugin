@@ -29,6 +29,13 @@ html,body{margin:0}
 .htw-rep th{background:#f3f7f8;white-space:normal;word-break:break-word}
 .htw-rep td.num,.htw-rep th.num{text-align:right;width:52px;font-variant-numeric:tabular-nums}
 .htw-rep .htw-rep-exp{color:#c62828;font-weight:bold}
+.htw-repbar{display:flex;height:8px;border-radius:4px;overflow:hidden;background:#eef3f5;min-width:80px}
+.htw-repbar i{display:block;height:100%}
+.htw-repbar .ok{background:#69b473}
+.htw-repbar .ex{background:#d66a6a}
+.htw-rep .pct{font-weight:bold}
+.htw-rep .pct-good{color:#2e7d32}
+.htw-rep .pct-bad{color:#c62828}
 .htw-rep-empty{color:#999;padding:10px 0}
 .htw-rep-toggle{display:flex;align-items:center;gap:6px;font-size:12px;color:#555;cursor:pointer}
 .htw-rep-toggle input{margin:0}
@@ -138,14 +145,21 @@ export function mountReport(body, api, cfg) {
     if (!rows.length) { tableEl.innerHTML = "<div class='htw-rep-empty'>Нет данных за период</div>"; return; }
     tableEl.innerHTML = `
       <table>
-        <thead><tr><th>Оператор</th><th class="num">Создано</th><th class="num">Просрочено</th><th class="num">Вовремя</th></tr></thead>
-        <tbody>${rows.map((r) => `
+        <thead><tr><th>Оператор</th><th class="num">Создано</th><th>Вовремя / просрочено</th><th class="num">%</th></tr></thead>
+        <tbody>${rows.map((r) => {
+          const done = r.in_time + r.expired;
+          const pct = done ? Math.round((r.in_time / done) * 100) : null;
+          const cls = pct === null ? "" : pct >= 80 ? " pct-good" : pct < 60 ? " pct-bad" : "";
+          return `
           <tr>
             <td>${escapeHtml(r.operator_name || ("Оператор " + r.operator_id))}</td>
             <td class="num">${r.created}</td>
-            <td class="num htw-rep-exp">${r.expired}</td>
-            <td class="num">${r.in_time}</td>
-          </tr>`).join("")}</tbody>
+            <td title="вовремя ${r.in_time} · просрочено ${r.expired}">
+              <span class="htw-repbar"><i class="ok" style="width:${pct || 0}%"></i><i class="ex" style="width:${pct === null ? 0 : 100 - pct}%"></i></span>
+            </td>
+            <td class="num pct${cls}">${pct === null ? "—" : pct + "%"}</td>
+          </tr>`;
+        }).join("")}</tbody>
       </table>`;
   }
   // Единственный источник сетевого запроса отчёта — кнопка ⟳. Один запрос на все периоды.
