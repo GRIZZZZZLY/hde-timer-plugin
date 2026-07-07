@@ -1,5 +1,5 @@
 import { formatHMS, colorFor, remainingOf, clockAt, progressPct, fmtDur, parsePresets } from "./format.js";
-import { nextPollDelay, backoffDelay, timersChanged } from "./poll.js";
+import { nextPollDelay, backoffDelay, timersChanged, pollThrottled } from "./poll.js";
 import { createLeader } from "./leader.js";
 
 const COLORS = { green: "#2e7d32", yellow: "#f9a825", red: "#c62828" };
@@ -165,7 +165,7 @@ export function mountWidget(root, api, cfg) {
       return;
     }
     await api.create({ operator_id: cfg.operatorId, ticket_url: t.url, ticket_label: t.label, duration_sec: durationSec, operator_name: cfg.operatorName || "" });
-    await refresh();
+    await refresh(true);
     wakeLeader();
   }
 
@@ -175,7 +175,7 @@ export function mountWidget(root, api, cfg) {
     confirmBox.hidden = true;
     if (!p) return;
     await api.action(p.id, "set", { duration_sec: p.durationSec });
-    await refresh();
+    await refresh(true);
     wakeLeader();
   });
   $(".htw-c-no").addEventListener("click", () => { pendingExtend = null; confirmBox.hidden = true; });
@@ -200,7 +200,7 @@ export function mountWidget(root, api, cfg) {
     if (id == null) return;
     if (!timers.some((x) => x.id === id)) { showToast("Таймер уже снят — заметка не сохранена"); return; }
     await api.action(id, "note", { note: noteIn.value.trim() });
-    await refresh();
+    await refresh(true);
   }
   $(".htw-note-save").addEventListener("click", saveNote);
   $(".htw-note-cancel").addEventListener("click", closeNoteEditor);
@@ -304,13 +304,13 @@ export function mountWidget(root, api, cfg) {
               operator_id: cfg.operatorId, ticket_url: t.ticket_url, ticket_label: t.ticket_label,
               duration_sec: Math.round(rem), operator_name: cfg.operatorName || "", autoopen: t.autoopen ? 1 : 0,
             });
-            await refresh();
+            await refresh(true);
             wakeLeader();
           },
         });
       }
     } else return;
-    await refresh();
+    await refresh(true);
   });
 
   // ── данные / отрисовка ───────────────────────────────────────────────────
@@ -332,11 +332,35 @@ export function mountWidget(root, api, cfg) {
     render();
   }
 
-  // Сетевой опрос списка. По расписанию делает только вкладка-лидер; по действию
-  // юзера (создание/кнопки) — любая вкладка (разовый запрос, редко).
-  async function refresh() {
+  // Кэш списка + метка последнего опроса в localStorage — общие для всех вкладок и
+  // переживают boot плагина, поэтому троттл работает поверх навигации оператора.
+  const LIST_KEY = "htw-list-" + cfg.operatorId;
+  const lstore = safeStorage(pwin);
+  function readListCache() {
+    if (!lstore) return null;
+    try { const r = lstore.getItem(LIST_KEY); return r ? JSON.parse(r) : null; } catch (_) { return null; }
+  }
+  function writeListCache(v) {
+    if (!lstore) return;
+    try { lstore.setItem(LIST_KEY, JSON.stringify(v)); } catch (_) {}
+  }
+
+  // Сетевой опрос списка. Глобальный троттл (localStorage, общий для всех вкладок и
+  // переживает boot): вне зависимости от причины (расписание/фокус/boot/навигация) не
+  // опрашиваем чаще POLL_MIN_INTERVAL_MS — иначе берём последний список из кэша. force
+  // (после мутаций/wake) троттл обходит: там сервер точно изменился.
+  async function refresh(force) {
+    const cached = readListCache();
+    if (!force && cached && pollThrottled(cached.ts || 0, Date.now())) {
+      if (typeof cached.serverNow === "number") api.syncNow(cached.serverNow);
+      applyTimers(cached.timers || []);
+      schedulePoll();
+      return;
+    }
     const res = await api.list(cfg.operatorId);
-    applyTimers((res && res.timers) || []);
+    const list = (res && res.timers) || [];
+    applyTimers(list);
+    writeListCache({ timers: list, serverNow: api.serverNow(), ts: Date.now() });
     broadcastState();
     schedulePoll();
   }
@@ -373,7 +397,7 @@ export function mountWidget(root, api, cfg) {
     const d = e.data || {};
     if (d.type === "timers") applyRemote(d);
     else if (d.type === "req" && isLeader) broadcastState(); // новая вкладка просит текущее состояние
-    else if (d.type === "wake" && isLeader) refresh().catch(() => {}); // где-то создали таймер — лидер возобновляет опрос
+    else if (d.type === "wake" && isLeader) refresh(true).catch(() => {}); // где-то создали таймер — лидер сразу опрашивает
   };
 
   const leader = createLeader({
@@ -387,7 +411,7 @@ export function mountWidget(root, api, cfg) {
       setInterval: (f, ms) => pwin.setInterval(f, ms),
       clearInterval: (h) => pwin.clearInterval(h),
     },
-    onAcquire: () => { isLeader = true; unchangedStreak = 0; refresh().catch(() => {}); }, // стали лидером (возврат/старт) → сброс backoff + опрос
+    onAcquire: () => { isLeader = true; refresh().catch(() => {}); }, // стали лидером — опрос (троттл решит, нужна ли сеть; backoff НЕ сбрасываем)
     onRelease: () => { isLeader = false; clearTimeout(pollTimer); },  // потеряли роль → стоп опроса
   });
 
@@ -538,7 +562,13 @@ export function mountWidget(root, api, cfg) {
     }
   }
 
-  render(); // мгновенный каркас; наполнит лидер (свой опрос) или broadcast
+  // Мгновенный показ из кэша (без сети): переживает boot при навигации оператора.
+  const boot = readListCache();
+  if (boot && boot.timers) {
+    if (typeof boot.serverNow === "number") api.syncNow(boot.serverNow);
+    timers = boot.timers;
+  }
+  render(); // каркас/кэш; свежий список подтянет лидер (с учётом троттла) или broadcast
   const ticker = setInterval(tick, 1000); // локальный отсчёт, без сети
   pwin.document.addEventListener("visibilitychange", onVisibility);
   if (bc) { try { bc.postMessage({ type: "req" }); } catch (_) {} } // спросить текущий список у лидера

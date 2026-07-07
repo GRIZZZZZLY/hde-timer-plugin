@@ -1,6 +1,27 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { nextPollDelay, backoffDelay, timersChanged, POLL_ACTIVE_MS, POLL_BACKOFF_MAX_MS } from "../src/poll.js";
+import { nextPollDelay, backoffDelay, timersChanged, pollThrottled, POLL_ACTIVE_MS, POLL_BACKOFF_MAX_MS, POLL_MIN_INTERVAL_MS } from "../src/poll.js";
+
+test("pollThrottled: first poll (ts=0) is never throttled", () => {
+  assert.equal(pollThrottled(0, 1_000_000), false);
+});
+
+test("pollThrottled: within min interval → skip network", () => {
+  const now = 1_000_000;
+  assert.equal(pollThrottled(now - 5000, now), true);           // 5s ago < 30s
+  assert.equal(pollThrottled(now - (POLL_MIN_INTERVAL_MS - 1), now), true);
+});
+
+test("pollThrottled: past min interval → allow", () => {
+  const now = 1_000_000;
+  assert.equal(pollThrottled(now - POLL_MIN_INTERVAL_MS, now), false);
+  assert.equal(pollThrottled(now - 60000, now), false);         // scheduled 45s poll passes
+});
+
+test("pollThrottled: custom min honoured", () => {
+  assert.equal(pollThrottled(1000, 6000, 10000), true);  // 5s < 10s
+  assert.equal(pollThrottled(1000, 12000, 10000), false); // 11s > 10s
+});
 
 test("hidden tab is never polled (B)", () => {
   assert.equal(nextPollDelay({ hidden: true, timerCount: 0 }), null);

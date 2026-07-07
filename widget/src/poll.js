@@ -4,6 +4,15 @@
 // visibilitychange (мгновенный refresh при возврате на вкладку).
 export const POLL_ACTIVE_MS = 45000;    // есть таймеры, вкладка видима (снятие по ответу отрисуется ≤45с)
 export const POLL_BACKOFF_MAX_MS = 120000; // потолок при затяжной тишине (D)
+export const POLL_MIN_INTERVAL_MS = 30000; // глобальный троттл api.list: не чаще этого на браузер,
+                                           // независимо от причины (boot/фокус/навигация) — убивает всплески
+
+// Пропустить сетевой опрос? true, если с прошлого запроса (общего для всех вкладок и
+// переживающего boot, из localStorage) прошло меньше min. Форсированные вызовы (мутации)
+// троттл не проходят. lastPollTs=0 → первый опрос, не пропускаем.
+export function pollThrottled(lastPollTs, now, min = POLL_MIN_INTERVAL_MS) {
+  return lastPollTs > 0 && (now - lastPollTs) < min;
+}
 
 // Возвращает задержку до следующего опроса в мс, либо null — «не опрашивать».
 // null при: скрытой вкладке (B-visibility) или отсутствии таймеров (B-stop) —
