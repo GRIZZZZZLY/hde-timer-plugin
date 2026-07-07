@@ -41,26 +41,27 @@ html,body{margin:0}
 .htw-rep-empty{color:#999;padding:10px 0}
 .htw-rep-big{font-size:14px;font-weight:bold;margin:4px 0 8px}
 .htw-rep-hint{color:#666;font-size:11px;margin-top:8px}
-.htw-set-h{font-size:10.5px;font-weight:700;letter-spacing:.7px;color:#8fa2ab;text-transform:uppercase;margin:16px 0 6px}
-.htw-set-item{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid #e3ecef;border-radius:8px;margin-bottom:8px;background:#fff;max-width:420px}
+.htw-set-h{font-size:9.5px;font-weight:700;letter-spacing:.6px;color:#8fa2ab;text-transform:uppercase;margin:10px 0 4px}
+.htw-set-h:first-child{margin-top:0}
+.htw-set-item{display:flex;align-items:center;gap:8px;padding:6px 9px;border:1px solid #e3ecef;border-radius:7px;margin-bottom:5px;background:#fff;max-width:420px}
 .htw-set-item .t{flex:1;min-width:0}
-.htw-set-item .t b{display:block;font-size:12.5px;color:#2a3b44;font-weight:600}
-.htw-set-item .t span{font-size:11px;color:#7d8f98}
-.htw-sw{position:relative;display:inline-block;width:34px;height:20px;flex:none}
+.htw-set-item .t b{display:block;font-size:12px;color:#2a3b44;font-weight:600;line-height:1.25}
+.htw-set-item .t span{display:block;font-size:10.5px;color:#7d8f98;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.htw-sw{position:relative;display:inline-block;width:30px;height:17px;flex:none}
 .htw-sw input{position:absolute;opacity:0;width:0;height:0}
 .htw-sw i{position:absolute;top:0;left:0;right:0;bottom:0;background:#c8d6dc;border-radius:20px;transition:background .2s;cursor:pointer}
-.htw-sw i::after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 1px 2px rgba(0,0,0,.25)}
+.htw-sw i::after{content:"";position:absolute;left:2px;top:2px;width:13px;height:13px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 1px 2px rgba(0,0,0,.25)}
 .htw-sw input:checked + i{background:#23869b}
-.htw-sw input:checked + i::after{transform:translateX(14px)}
+.htw-sw input:checked + i::after{transform:translateX(13px)}
 .htw-sw input:focus-visible + i{outline:2px solid #23869b;outline-offset:2px}
-.htw-set-item.presets{align-items:flex-start;flex-direction:column;gap:8px}
-.htw-set-inrow{display:flex;gap:6px;width:100%}
-.htw-set-inrow input{flex:1;min-width:0;padding:5px 9px;border:1px solid #cfe0e5;border-radius:6px;font:inherit}
-.htw-set-inrow button{background:#23869b;color:#fff;border:none;border-radius:6px;padding:5px 14px;cursor:pointer;font:inherit}
+.htw-set-item.presets{align-items:stretch;flex-direction:column;gap:5px}
+.htw-set-inrow{display:flex;gap:5px;width:100%}
+.htw-set-inrow input{flex:1;min-width:0;padding:4px 8px;border:1px solid #cfe0e5;border-radius:6px;font:inherit;font-size:12px}
+.htw-set-inrow button{background:#23869b;color:#fff;border:none;border-radius:6px;padding:4px 10px;cursor:pointer;font:inherit;font-size:12px}
 .htw-set-inrow button:hover{background:#1a6a7c}
-.htw-set-hint{font-size:11px;color:#7d8f98}
+.htw-set-hint{font-size:10.5px;color:#7d8f98}
 .htw-set-hint.err{color:#c62828}
-.htw-set-ok{font-size:11px;color:#2e7d32;opacity:0;transition:opacity .3s;white-space:nowrap}
+.htw-set-ok{font-size:10.5px;color:#2e7d32;opacity:0;transition:opacity .3s;white-space:nowrap}
 .htw-set-item.saved .htw-set-ok{opacity:1}
 `;
 
@@ -116,29 +117,29 @@ export function mountReport(body, api, cfg) {
     <div class="htw-pane" data-pane="settings" hidden>
       <div class="htw-set-h">Виджет</div>
       <div class="htw-set-item">
-        <span class="t"><b>Виджет в сайдбаре</b><span>показывать панель таймеров на странице тикета</span></span>
+        <span class="t"><b>Виджет в сайдбаре</b><span title="показывать панель таймеров на странице тикета">показывать панель таймеров на странице тикета</span></span>
         <span class="htw-set-ok">применено ✓</span>
         <label class="htw-sw"><input type="checkbox" class="htw-rep-enable"><i></i></label>
       </div>
       <div class="htw-set-h">Быстрые кнопки</div>
       <div class="htw-set-item presets">
-        <span class="t"><b>Пресеты, минуты</b><span>от 1 до 4 значений через запятую, каждое 1–1440</span></span>
-        <span class="htw-set-inrow"><input type="text" class="htw-set-presets" /><button class="htw-set-save">Сохранить</button></span>
+        <span class="t"><b>Пресеты, минуты</b><span title="от 1 до 4 значений через запятую, каждое 1–1440">1–4 значения через запятую, каждое 1–1440</span></span>
+        <span class="htw-set-inrow"><input type="text" class="htw-set-presets" /><button type="button" class="htw-set-save" title="сохранить">OK</button></span>
         <span class="htw-set-hint">Кнопки в виджете обновятся сразу</span>
       </div>
-      <div class="htw-set-h">Доп-функции · выключены по умолчанию</div>
+      <div class="htw-set-h">Доп-функции · выкл по умолчанию</div>
       <div class="htw-set-item">
-        <span class="t"><b>Кнопка «+5м»</b><span>продление таймера одним кликом с карточки</span></span>
+        <span class="t"><b>Кнопка «+5м»</b><span title="продление таймера одним кликом с карточки">продление одним кликом с карточки</span></span>
         <span class="htw-set-ok">применено ✓</span>
         <label class="htw-sw"><input type="checkbox" class="htw-set-ext"><i></i></label>
       </div>
       <div class="htw-set-item">
-        <span class="t"><b>Заметки к таймерам</b><span>кнопка ✎ на карточке и строка заметки</span></span>
+        <span class="t"><b>Заметки к таймерам</b><span title="кнопка ✎ на карточке и строка заметки">✎ на карточке и строка заметки</span></span>
         <span class="htw-set-ok">применено ✓</span>
         <label class="htw-sw"><input type="checkbox" class="htw-set-notes"><i></i></label>
       </div>
       <div class="htw-set-item">
-        <span class="t"><b>Хоткеи Alt+1..4</b><span>поставить пресет на открытый тикет без мыши</span></span>
+        <span class="t"><b>Хоткеи Alt+1..4</b><span title="поставить пресет на открытый тикет без мыши">пресет на открытый тикет без мыши</span></span>
         <span class="htw-set-ok">применено ✓</span>
         <label class="htw-sw"><input type="checkbox" class="htw-set-hotkeys"><i></i></label>
       </div>
