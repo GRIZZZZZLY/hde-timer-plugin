@@ -135,7 +135,14 @@ export function boot(parentWin, cfg) {
     root.id = "htw-root";
     root.className = "htw-root htw-docked";
     // HDE-сайдбар (SPA) перерисовывается и выкидывает узел — переустанавливаем в актуальный блок.
+    // Только на странице тикета: эвристика «Метки» ложно срабатывает на других страницах
+    // (напр. drag-параметр «Метки» в конструкторе глобального отчёта) — виджет попадал
+    // внутрь чужой формы. При уходе с тикета узел отцепляем.
     cfg.reattach = () => {
+      if (!/\/ticket\/\d+/.test(parentWin.location.href)) {
+        if (root.isConnected) root.remove();
+        return;
+      }
       if (root.isConnected) return;
       const parent = resolveMount(pdoc, cfg);
       if (parent) parent.appendChild(root);

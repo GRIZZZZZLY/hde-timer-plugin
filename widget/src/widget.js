@@ -61,32 +61,32 @@ export function mountWidget(root, api, cfg) {
     <div class="htw-body">
       <div class="htw-ticket"></div>
       <div class="htw-quick">
-        ${presets.map((m, i) => `<button class="htw-q" data-min="${m}" title="${m} мин (Alt+${i + 1})">${m}м</button>`).join("")}
-        <button class="htw-attime-btn" title="поставить к времени">чч:мм</button>
+        ${presets.map((m, i) => `<button type="button" class="htw-q" data-min="${m}" title="${m} мин (Alt+${i + 1})">${m}м</button>`).join("")}
+        <button type="button" class="htw-attime-btn" title="поставить к времени">чч:мм</button>
       </div>
       <div class="htw-row">
         <input class="htw-min-in" type="number" min="1" placeholder="минуты" />
-        <button class="htw-add" title="добавить" aria-label="добавить">+</button>
+        <button type="button" class="htw-add" title="добавить" aria-label="добавить">+</button>
       </div>
       <div class="htw-confirm" hidden>
         <div class="htw-confirm-txt"></div>
         <div class="htw-confirm-btns">
-          <button class="htw-c-yes">Продлить</button>
-          <button class="htw-c-no">Отмена</button>
+          <button type="button" class="htw-c-yes">Продлить</button>
+          <button type="button" class="htw-c-no">Отмена</button>
         </div>
       </div>
       <div class="htw-note-edit" hidden>
         <div class="htw-note-title"></div>
         <div class="htw-note-row">
           <input class="htw-note-in" type="text" maxlength="200" placeholder="заметка" />
-          <button class="htw-note-save" title="сохранить">✓</button>
-          <button class="htw-note-cancel" title="отмена">✕</button>
+          <button type="button" class="htw-note-save" title="сохранить">✓</button>
+          <button type="button" class="htw-note-cancel" title="отмена">✕</button>
         </div>
       </div>
       <div class="htw-attime" hidden>
         <div class="htw-attime-row">
           <input type="time" class="htw-time-in" />
-          <button class="htw-attime-go">Поставить</button>
+          <button type="button" class="htw-attime-go">Поставить</button>
         </div>
         <div class="htw-attime-val"></div>
       </div>
@@ -104,6 +104,7 @@ export function mountWidget(root, api, cfg) {
     toastEl.textContent = msg;
     if (action) {
       const b = root.ownerDocument.createElement("button");
+      b.type = "button";
       b.className = "htw-toast-act";
       b.textContent = action.label;
       b.addEventListener("click", () => { toastEl.hidden = true; action.fn(); });
@@ -204,7 +205,7 @@ export function mountWidget(root, api, cfg) {
   $(".htw-note-save").addEventListener("click", saveNote);
   $(".htw-note-cancel").addEventListener("click", closeNoteEditor);
   noteIn.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") saveNote();
+    if (e.key === "Enter") { e.preventDefault(); saveNote(); }
     else if (e.key === "Escape") closeNoteEditor();
   });
 
@@ -217,7 +218,7 @@ export function mountWidget(root, api, cfg) {
     else minIn.style.borderColor = "red";
   }
   $(".htw-add").addEventListener("click", addFromInput);
-  minIn.addEventListener("keydown", (e) => { if (e.key === "Enter") addFromInput(); });
+  minIn.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addFromInput(); } });
 
   // «К времени» — нативный time-picker
   const attimePanel = $(".htw-attime");
@@ -246,7 +247,7 @@ export function mountWidget(root, api, cfg) {
     if (secs > 0) { timeIn.style.borderColor = ""; doAdd(secs); attimePanel.hidden = true; }
   }
   $(".htw-attime-go").addEventListener("click", addAtTime);
-  timeIn.addEventListener("keydown", (e) => { if (e.key === "Enter") addAtTime(); });
+  timeIn.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addAtTime(); } });
 
   // ── хоткеи Alt+1..4: пресет на открытый тикет; включаются в настройках ─────
   function onHotkey(e) {
@@ -438,14 +439,14 @@ export function mountWidget(root, api, cfg) {
       ${notesOn && t.note ? `<div class="htw-note" title="${escapeAttr(t.note)}">${escapeHtml(t.note)}</div>` : ""}
       <div class="htw-meta">
         <span>${meta}</span>
-        ${extOn ? `<button data-act="extend" class="htw-ext" title="продлить на 5 минут" aria-label="продлить на 5 минут">+5м</button>` : ""}
-        ${overdue && !t.acked ? `<button data-act="ack" class="htw-ack" title="понял, снять сигнал">Погасить ✓</button>` : ""}
+        ${extOn ? `<button type="button" data-act="extend" class="htw-ext" title="продлить на 5 минут" aria-label="продлить на 5 минут">+5м</button>` : ""}
+        ${overdue && !t.acked ? `<button type="button" data-act="ack" class="htw-ack" title="понял, снять сигнал">Погасить ✓</button>` : ""}
         <span class="htw-actions">
-          ${notesOn ? `<button data-act="note-edit" title="заметка" aria-label="заметка">✎</button>` : ""}
-          <button data-act="open" class="${t.autoopen ? "htw-on" : ""}" title="${t.autoopen ? "автопереход за 1 мин: ВКЛ" : "автопереход за 1 мин: выкл"}" aria-label="автопереход за 1 мин">↪</button>
-          <button data-act="pause" title="${t.state === "paused" ? "продолжить" : "пауза"}" aria-label="${t.state === "paused" ? "продолжить" : "пауза"}">${t.state === "paused" ? "▶" : "⏸"}</button>
-          <button data-act="reset" title="сброс к исходному" aria-label="сброс к исходному">⟲</button>
-          <button data-act="del" title="удалить" aria-label="удалить">✕</button>
+          ${notesOn ? `<button type="button" data-act="note-edit" title="заметка" aria-label="заметка">✎</button>` : ""}
+          <button type="button" data-act="open" class="${t.autoopen ? "htw-on" : ""}" title="${t.autoopen ? "автопереход за 1 мин: ВКЛ" : "автопереход за 1 мин: выкл"}" aria-label="автопереход за 1 мин">↪</button>
+          <button type="button" data-act="pause" title="${t.state === "paused" ? "продолжить" : "пауза"}" aria-label="${t.state === "paused" ? "продолжить" : "пауза"}">${t.state === "paused" ? "▶" : "⏸"}</button>
+          <button type="button" data-act="reset" title="сброс к исходному" aria-label="сброс к исходному">⟲</button>
+          <button type="button" data-act="del" title="удалить" aria-label="удалить">✕</button>
         </span>
       </div>
       ${running ? `<div class="htw-bar"><i style="width:${pct}%"></i></div>` : ""}
